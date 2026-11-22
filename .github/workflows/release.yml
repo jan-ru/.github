@@ -1,0 +1,173 @@
+# The one release workflow of every jan-ru repository that holds production software
+# (docs/adr/0001-releases-from-one-shared-workflow.md). A repository calls it from its own
+# workflow on a tag push, after the job that builds its assets and before the job that deploys:
+#
+#   release:
+#     needs: assets
+#     uses: jan-ru/.github/.github/workflows/release.yml@<sha>
+#     with: { changelog: CHANGELOG.md, latest: true }
+#     permissions: { contents: write, pull-requests: read, checks: read, statuses: read }
+#
+# What it does, in order. Each step refuses with the reason instead of going on:
+#
+# 1. Guard (ADR part 4): the tag is CalVer, its commit is on main, main's ruleset requires a
+#    PR, gate checks and an up-to-date branch, and the commit is the merge of a PR whose head
+#    passed every one of those checks.
+# 2. Notes (part 5): the tag's section of the changelog, read at the tag. Missing or empty
+#    is refused.
+# 3. Assets (part 6): the caller's artifact must hold a metrics.json measured at this tag.
+# 4. Release (part 5): a full release, never a pre-release. Re-running is safe: an existing
+#    release keeps its notes, and the assets are uploaded again with --clobber.
+#
+# The step scripts are written inline, not in a file of this repository: a called workflow
+# cannot check out its own repository at the ref the caller pinned, so an inline script is
+# the only way the pin covers the code that runs. tests/ runs these same scripts, read out
+# of this file, against a fake `gh`.
+name: release
+
+on:
+  workflow_call:
+    inputs:
+      changelog:
+        description: The changelog whose section for the tag becomes the release notes.
+        type: string
+        default: CHANGELOG.md
+      latest:
+        description: Whether this release takes GitHub's "Latest" label. One train per repository holds it.
+        type: boolean
+        default: true
+      assets-artifact:
+        description: The workflow artifact holding the release's assets, metrics.json among them.
+        type: string
+        default: release-assets
+      tag:
+        description: An existing tag to release again (a manual re-run). Empty means the pushed tag.
+        type: string
+        default: ""
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-${{ inputs.tag || github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: read
+      checks: read
+      statuses: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      REF_TYPE: ${{ github.ref_type }}
+      REF_NAME: ${{ github.ref_name }}
+      EVENT_SHA: ${{ github.sha }}
+      INPUT_TAG: ${{ inputs.tag }}
+      CHANGELOG: ${{ inputs.changelog }}
+      LATEST: ${{ inputs.latest }}
+    steps:
+      - name: Guard, and the notes from the changelog
+        id: guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          refuse() { echo "::error title=Release refused::$*"; echo "refused: $*" >&2; exit 1; }
+
+          # Which tag, and its commit.
+          if [ -n "$INPUT_TAG" ]; then
+            TAG=$INPUT_TAG
+            SHA=$(gh api "repos/$REPO/commits/$TAG" | jq -r .sha) || refuse "no tag $TAG in $REPO"
+          elif [ "$REF_TYPE" = tag ]; then
+            TAG=$REF_NAME
+            SHA=$EVENT_SHA
+          else
+            refuse "this workflow releases a tag; it was started for the $REF_TYPE $REF_NAME"
+          fi
+          [[ "$TAG" =~ ^([a-z]+-)?20[0-9]{2}\.(0[1-9]|1[0-2])\.(0[1-9]|[12][0-9]|3[01])$ ]] \
+            || refuse "tag $TAG is not YYYY.0M.0D or <train>-YYYY.0M.0D (ADR-0001 part 1)"
+
+          # The commit is on main: main is ahead of it, or is it.
+          on_main=$(gh api "repos/$REPO/compare/$SHA...main" | jq -r .status)
+          case "$on_main" in
+            ahead | identical) ;;
+            *) refuse "commit $SHA of $TAG is not on main (compare: $on_main)" ;;
+          esac
+
+          # main's ruleset must make "merged" mean "green" (ADR-0001 part 4).
+          rules=$(gh api "repos/$REPO/rules/branches/main?per_page=100")
+          jq -e 'any(.[]; .type == "pull_request")' <<<"$rules" >/dev/null \
+            || refuse "main's ruleset does not require a pull request (ADR-0001 part 4)"
+          jq -e '[.[] | select(.type == "required_status_checks")] | length > 0' <<<"$rules" >/dev/null \
+            || refuse "main's ruleset requires no status checks (ADR-0001 part 4)"
+          jq -e '[.[] | select(.type == "required_status_checks")] | all(.parameters.strict_required_status_checks_policy == true)' <<<"$rules" >/dev/null \
+            || refuse "main's ruleset does not require branches to be up to date before merging (ADR-0001 part 4)"
+          contexts=$(jq -r '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | unique[]' <<<"$rules")
+          [ -n "$contexts" ] || refuse "main's ruleset names no required check (ADR-0001 part 4)"
+
+          # The commit is the merge of exactly one pull request into main.
+          pr=$(gh api "repos/$REPO/commits/$SHA/pulls" \
+            | jq -r --arg sha "$SHA" '[.[] | select(.merged_at != null and .base.ref == "main" and .merge_commit_sha == $sha)] | if length == 1 then "\(.[0].number) \(.[0].head.sha)" else empty end')
+          [ -n "$pr" ] || refuse "commit $SHA of $TAG is not the merge of a pull request into main"
+          read -r pr_number pr_head <<<"$pr"
+
+          # Every required check passed on that PR's head: a check run's latest conclusion is
+          # success, skipped or neutral (what GitHub counts as passing), or else a commit
+          # status of that name is success.
+          failed=""
+          while IFS= read -r ctx; do
+            [ -n "$ctx" ] || continue
+            result=$(gh api -X GET "repos/$REPO/commits/$pr_head/check-runs" -f check_name="$ctx" -f filter=latest \
+              | jq -r '[.check_runs[]] | sort_by(.completed_at // "") | last | if . == null then "" else (.conclusion // .status) end')
+            if [ -z "$result" ]; then
+              result=$(gh api "repos/$REPO/commits/$pr_head/status" \
+                | jq -r --arg c "$ctx" '[.statuses[] | select(.context == $c)] | first | if . == null then "missing" else .state end')
+            fi
+            case "$result" in
+              success | skipped | neutral) echo "check ok: $ctx ($result)" ;;
+              *) failed="$failed ${ctx}=${result}" ;;
+            esac
+          done <<<"$contexts"
+          [ -z "$failed" ] || refuse "PR #$pr_number did not pass every required check:$failed"
+
+          # The notes: the tag's section of the changelog, read at the tag.
+          gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/$CHANGELOG?ref=$TAG" >"$RUNNER_TEMP/changelog.md" \
+            || refuse "no $CHANGELOG at $TAG"
+          awk -v head="## [$TAG]" '
+            /^## / { if (inside) exit; if (index($0, head) == 1) { inside = 1; next } }
+            inside { print }
+          ' "$RUNNER_TEMP/changelog.md" | awk 'NF { started = 1 } started' >"$RUNNER_TEMP/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" \
+            || refuse "$CHANGELOG has no section, or an empty one, for $TAG (ADR-0001 part 5)"
+
+          echo "tag=$TAG" >>"$GITHUB_OUTPUT"
+          echo "sha=$SHA" >>"$GITHUB_OUTPUT"
+          echo "guard passed: $TAG at $SHA, the merge of PR #$pr_number"
+
+      - name: Fetch the caller's assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.assets-artifact }}
+          path: ${{ runner.temp }}/assets
+
+      - name: Create the release and attach the assets
+        id: publish
+        shell: bash
+        env:
+          TAG: ${{ steps.guard.outputs.tag }}
+          SHA: ${{ steps.guard.outputs.sha }}
+          ASSETS: ${{ runner.temp }}/assets
+          NOTES: ${{ runner.temp }}/notes.md
+        run: |
+          set -euo pipefail
+          refuse() { echo "::error title=Release refused::$*"; echo "refused: $*" >&2; exit 1; }
+
+          [ -f "$ASSETS/metrics.json" ] || refuse "the assets hold no metrics.json (ADR-0001 part 6)"
+          jq -e --arg ref "refs/tags/$TAG" --arg sha "$SHA" '.ref == $ref and .commit == $sha' "$ASSETS/metrics.json" >/dev/null \
+            || refuse "metrics.json was not measured at $TAG: it names ref $(jq -r .ref "$ASSETS/metrics.json"), commit $(jq -r .commit "$ASSETS/metrics.json")"
+
+          if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            echo "release $TAG exists: its notes are kept, the assets are uploaded again"
+          else
+            gh release create "$TAG" -R "$REPO" --verify-tag --title "$TAG" --notes-file "$NOTES" --latest="$LATEST"
+          fi
+          gh release upload "$TAG" -R "$REPO" --clobber "$ASSETS"/*

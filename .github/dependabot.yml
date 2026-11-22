@@ -1,0 +1,12 @@
+# Keeps the actions pinned here current. The callers of release.yml pin it by commit SHA and
+# have their own Dependabot move that pin (ADR-0001 part 9).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /tests
+    schedule:
+      interval: weekly
