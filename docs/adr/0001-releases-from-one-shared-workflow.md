@@ -1,11 +1,11 @@
 ---
-status: Proposed
+status: Accepted
 date: 2026-11-22
 decision-makers: Jan-Ru Muller (sole maintainer)
 ---
 # ADR-0001: A release is a tag that one shared workflow turns into a full release, and production runs only releases
 
-- **Proposed:** 2026-11-22.
+- **Accepted:** 2026-11-22, in #1.
 - **Applies to:** every repository of `jan-ru` that holds production software. Today those are `finance-tools`,
   `cap-tools` and `my-svelte-app`.
 - **Component:** `.github/workflows/release.yml` in this repository (still to be written), and the calling workflow

@@ -9,4 +9,4 @@ lists every ADR with the same status as its file.
 
 | ADR | Title | Status | File |
 |---|---|---|---|
-| ADR-0001 | A release is a tag that one shared workflow turns into a full release, and production runs only releases | Proposed | [0001-releases-from-one-shared-workflow.md](0001-releases-from-one-shared-workflow.md) |
+| ADR-0001 | A release is a tag that one shared workflow turns into a full release, and production runs only releases | Accepted | [0001-releases-from-one-shared-workflow.md](0001-releases-from-one-shared-workflow.md) |
