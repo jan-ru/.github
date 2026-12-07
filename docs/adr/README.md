@@ -10,3 +10,4 @@ lists every ADR with the same status as its file.
 | ADR | Title | Status | File |
 |---|---|---|---|
 | ADR-0001 | A release is a tag that one shared workflow turns into a full release, and production runs only releases | Accepted | [0001-releases-from-one-shared-workflow.md](0001-releases-from-one-shared-workflow.md) |
+| ADR-0002 | Scorecard and gitleaks run from shared actions in this repository | Accepted | [0002-shared-security-actions.md](0002-shared-security-actions.md) |
