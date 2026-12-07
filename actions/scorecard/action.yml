@@ -1,0 +1,54 @@
+name: OpenSSF Scorecard
+description: >-
+  Runs the pinned OpenSSF Scorecard command-line tool, checked against its SHA-256, against a repository through the
+  API (no checkout), and gives its result in jan-ru/control-tower ADR-0005's shape (ADR-0002 here; control-tower
+  ADR-0009). The calling job grants contents, actions, checks, issues, pull-requests, statuses and security-events,
+  each read. To move to a new version, change both values together: the hash is of the release's linux_amd64 archive.
+inputs:
+  token:
+    description: The token Scorecard reads the repository with, normally github.token.
+    required: true
+  repository:
+    description: The repository, as owner/name.
+    default: ${{ github.repository }}
+outputs:
+  result:
+    description: The result as compact JSON, or empty when Scorecard decided nothing.
+    value: ${{ steps.shape.outputs.result }}
+  file:
+    description: The path of a file holding the result; set only when there is one.
+    value: ${{ steps.shape.outputs.file }}
+runs:
+  using: composite
+  steps:
+    - name: Install Scorecard
+      shell: bash
+      env:
+        SCORECARD_VERSION: "5.7.0"
+        SCORECARD_SHA256: 3b08ec0a8681806c3e744ec9210742a502c7d66f06f25523b70f7128738235d3
+      run: |
+        set -euo pipefail
+        archive="scorecard_${SCORECARD_VERSION}_linux_amd64.tar.gz"
+        curl -fsSL --max-time 120 -o "$RUNNER_TEMP/$archive" \
+          "https://github.com/ossf/scorecard/releases/download/v${SCORECARD_VERSION}/$archive"
+        echo "$SCORECARD_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+        mkdir -p "$RUNNER_TEMP/scorecard-bin"
+        tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/scorecard-bin" scorecard
+    - name: Run Scorecard
+      id: shape
+      shell: bash
+      env:
+        GITHUB_AUTH_TOKEN: ${{ inputs.token }}
+        REPOSITORY: ${{ inputs.repository }}
+        SHAPE: ${{ github.action_path }}/shape.jq
+      run: |
+        set -euo pipefail
+        "$RUNNER_TEMP/scorecard-bin/scorecard" --repo="github.com/$REPOSITORY" --format=json > "$RUNNER_TEMP/scorecard.raw.json"
+        mkdir -p "$RUNNER_TEMP/scorecard"
+        jq -c -f "$SHAPE" "$RUNNER_TEMP/scorecard.raw.json" > "$RUNNER_TEMP/scorecard/scorecard.json"
+        if [ -s "$RUNNER_TEMP/scorecard/scorecard.json" ]; then
+          echo "result=$(cat "$RUNNER_TEMP/scorecard/scorecard.json")" >> "$GITHUB_OUTPUT"
+          echo "file=$RUNNER_TEMP/scorecard/scorecard.json" >> "$GITHUB_OUTPUT"
+        else
+          echo "No Scorecard result: Scorecard decided no check" >> "$GITHUB_STEP_SUMMARY"
+        fi
