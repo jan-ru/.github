@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# A stand-in for gitleaks, for tests/test_gitleaks_action.py. It appends its arguments, one JSON list per call, to
+# $FAKE_GITLEAKS_LOG, writes $FAKE_GITLEAKS_REPORT (when set) to the file after --report-path, and exits with
+# $FAKE_GITLEAKS_EXIT (default 0).
+python3 -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "$@" >> "$FAKE_GITLEAKS_LOG"
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--report-path" ] && [ -n "${FAKE_GITLEAKS_REPORT+x}" ]; then
+    printf '%s' "$FAKE_GITLEAKS_REPORT" > "$2"
+  fi
+  shift
+done
+exit "${FAKE_GITLEAKS_EXIT:-0}"

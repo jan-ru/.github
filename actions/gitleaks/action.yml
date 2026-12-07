@@ -1,0 +1,73 @@
+name: gitleaks
+description: >-
+  Scans for secrets with the pinned gitleaks, checked against its SHA-256 (ADR-0002 here; jan-ru/control-tower
+  ADR-0011). scan tree counts the findings in a directory and never fails on one; scan commits fails on any finding in
+  the commits base..head. Redacted; no report is kept. The scanned directory's .gitleaks.toml, if any, is the
+  configuration. To move to a new version, change both values together: the hash is the linux_x64 line of the
+  release's gitleaks_<version>_checksums.txt.
+inputs:
+  scan:
+    description: tree or commits.
+    required: true
+  path:
+    description: The directory to scan.
+    default: "."
+  base:
+    description: For scan commits, the pull request's base commit.
+    default: ""
+  head:
+    description: For scan commits, the pull request's head commit.
+    default: ""
+outputs:
+  count:
+    description: For scan tree, the number of findings. Unset when the scan failed.
+    value: ${{ steps.scan.outputs.count }}
+runs:
+  using: composite
+  steps:
+    - name: Install gitleaks
+      shell: bash
+      env:
+        GITLEAKS_VERSION: "8.30.1"
+        GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      run: |
+        set -euo pipefail
+        archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+        curl -fsSL --max-time 120 -o "$RUNNER_TEMP/$archive" \
+          "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+        echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+        mkdir -p "$RUNNER_TEMP/gitleaks-bin"
+        tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/gitleaks-bin" gitleaks
+        echo "$RUNNER_TEMP/gitleaks-bin" >> "$GITHUB_PATH"
+    - name: Scan
+      id: scan
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      env:
+        SCAN: ${{ inputs.scan }}
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+      run: |
+        set -euo pipefail
+        case "$SCAN" in
+          tree)
+            report="$RUNNER_TEMP/gitleaks-tree.json"
+            rm -f "$report"
+            gitleaks dir --redact --no-banner --exit-code 0 --report-format json --report-path "$report" .
+            count=$(jq -e 'if type == "array" then length else error("not a list") end' "$report")
+            echo "count=$count" >> "$GITHUB_OUTPUT"
+            if [ "$count" -gt 0 ]; then echo "::warning::gitleaks found $count secrets"; fi
+            ;;
+          commits)
+            for c in "$BASE" "$HEAD"; do
+              [ -n "$c" ] || { echo "::error::scan commits needs both base and head"; exit 1; }
+              # gitleaks reports no leaks for a range git cannot resolve, so both ends must be here first
+              git cat-file -e "$c^{commit}" 2>/dev/null || { echo "::error::Commit $c is not in the checkout"; exit 1; }
+            done
+            gitleaks git --redact --no-banner --log-opts="$BASE..$HEAD" .
+            ;;
+          *)
+            echo "::error::scan must be tree or commits, not '$SCAN'"
+            exit 1
+            ;;
+        esac
