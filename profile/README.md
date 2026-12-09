@@ -6,34 +6,26 @@ Software engineer working on financial analytics, SAP/UI5, and data tooling.
 
 | Repo | Purpose | Stack |
 |---|---|---|
-| [annual-report](https://github.com/jan-ru/annual-report) | Annual report monorepo (telco_v1, telco_v3) | Python, Quarto |
-| [analytics-dashboard](https://github.com/jan-ru/analytics-dashboard) | Analytics dashboard — legacy, SAP UI5, shared components | JavaScript, SAP UI5 |
-| [cap-tools](https://github.com/jan-ru/cap-tools) | SAP CAP/UI5 tools monorepo | TypeScript, Python, SAP CAP |
-| [finance-tools](https://github.com/jan-ru/finance-tools) | Financial data tooling monorepo | Python, TypeScript, DuckDB |
-| [hva-tools](https://github.com/jan-ru/hva-tools) | HvA course tooling and connectors | Python, JavaScript |
-| [phd-research](https://github.com/jan-ru/phd-research) | PhD research utilities | Python |
+| [finance-tools](https://github.com/jan-ru/finance-tools) | Financial data tooling monorepo (fintran, B2T, fpa, excel2budget, caseware, a-bos, …) | Python, TypeScript, DuckDB |
+| [cap-tools](https://github.com/jan-ru/cap-tools) | SAP CAP/UI5 tools monorepo (cap_aas, cap_cds_fiori, cap_oclif_keycloack, duck_ui5, …) | TypeScript, SAP CAP, UI5 |
+| [my-svelte-app](https://github.com/jan-ru/my-svelte-app) | Svelte application | TypeScript, SvelteKit |
+| [a-bos-effect](https://github.com/jan-ru/a-bos-effect) | a-bos in TypeScript: its HTTP API, `abos serve` and a Cloudflare Worker | TypeScript, Effect, Cloudflare |
+| [businessglossary](https://github.com/jan-ru/businessglossary) | Business glossary: a research plan, and the term tables finance-tools renders | Python |
+| [control-tower](https://github.com/jan-ru/control-tower) | Cross-repo quality, security and performance indicators, and the repositories' settings as code | Python, TypeScript |
+| [phd-research](https://github.com/jan-ru/phd-research) | PhD research monorepo (lss_greenbelt, yr2_website, biblatex2qmd) | TeX, Python |
 | [syncdb](https://github.com/jan-ru/syncdb) | Database sync tooling | Python |
-| [B2T](https://github.com/jan-ru/B2T) | Budget-to-target tooling | Python |
-| [archi_bpmn](https://github.com/jan-ru/archi_bpmn) | ArchiMate / BPMN tooling | JavaScript |
-| [my-svelte-app](https://github.com/jan-ru/my-svelte-app) | Svelte application | JavaScript |
-| [confluence_structure](https://github.com/jan-ru/confluence_structure) | Confluence structure tooling | JavaScript |
-| [businessglossary](https://github.com/jan-ru/businessglossary) | Business glossary | — |
+| [.github](https://github.com/jan-ru/.github) | The shared release workflow, the security actions and the default community health files | GitHub Actions, Python |
 
-## Dependabot Coverage
+## Dependabot coverage
 
-All active repos have weekly Dependabot configured (Mondays).
+| Repo | npm | Python | Docker | GitHub Actions | Schedule |
+|---|:---:|:---:|:---:|:---:|---|
+| [finance-tools](https://github.com/jan-ru/finance-tools) | `/` | uv `/` | 9 images | ✓ | 1st and 15th |
+| [cap-tools](https://github.com/jan-ru/cap-tools) | `/` | pip `duck_ui5/` | | `jan-ru/.github` only | 1st and 15th |
+| [my-svelte-app](https://github.com/jan-ru/my-svelte-app) | `/` | | | ✓ | 1st and 15th |
+| [businessglossary](https://github.com/jan-ru/businessglossary) | | uv `/` | | ✓ | weekly, Monday |
+| [phd-research](https://github.com/jan-ru/phd-research) | | pip `biblatex2qmd/` | | | weekly, Monday |
+| [syncdb](https://github.com/jan-ru/syncdb) | | pip `/` | | | weekly, Monday |
+| [.github](https://github.com/jan-ru/.github) | | pip `tests/` | | ✓ | weekly |
 
-| Repo | npm | pip | github-actions |
-|---|:---:|:---:|:---:|
-| [annual-report](https://github.com/jan-ru/annual-report) | | `telco_v1/` `telco_v3/` | |
-| [analytics-dashboard](https://github.com/jan-ru/analytics-dashboard) | `sapui5/` `shared/` | | |
-| [cap-tools](https://github.com/jan-ru/cap-tools) | `cap_aas/` `cap_oclif_keycloack/` `duck_ui5/` `cap_cds_fiori/` | `duck_ui5/` | |
-| [finance-tools](https://github.com/jan-ru/finance-tools) | `FPA_Arquero/` `excel2budget/frontend/` | `B2T/` `fintran/` `fpa/` `xaf/` `excel2budget/` `shared/` | |
-| [hva-tools](https://github.com/jan-ru/hva-tools) | `basisboek/` `overlay/` | `connectors/` `lss/` `opm/` | ✓ |
-| [phd-research](https://github.com/jan-ru/phd-research) | | `biblatex2qmd/` | |
-| [B2T](https://github.com/jan-ru/B2T) | | `/` | |
-| [syncdb](https://github.com/jan-ru/syncdb) | | `/` | |
-| [archi_bpmn](https://github.com/jan-ru/archi_bpmn) | `/` | | |
-| [my-svelte-app](https://github.com/jan-ru/my-svelte-app) | `/` | | |
-| [confluence_structure](https://github.com/jan-ru/confluence_structure) | `/` | | |
-| [businessglossary](https://github.com/jan-ru/businessglossary) | | | ✓ |
+a-bos-effect and control-tower have no Dependabot configuration yet.
