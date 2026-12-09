@@ -26,8 +26,9 @@ repository of the account, public or private, that has no file of that type.
   anywhere are to be reported the same way.
 - **`ISSUE_TEMPLATE/bug_report.md`** (label `bug`) and **`feature_request.md`** (label `enhancement`), each asking for
   the affected repo or sub-project. No `config.yml`, so blank issues stay allowed.
-- **`PULL_REQUEST_TEMPLATE.md`:** related issue, type of change, sub-projects, summary, test plan, and a checklist
-  (conventional-commit title, linked issue, no secrets).
+- **`PULL_REQUEST_TEMPLATE.md`:** related issue, summary, test plan, and the Definition of Done from
+  jan-ru/control-tower's `docs/procedures/change.md` (§4), with a line that no secrets, client data or personal data
+  are included.
 - **`profile/README.md`:** the repositories with purpose and stack, and each one's Dependabot coverage.
 
 ## Behaviour
