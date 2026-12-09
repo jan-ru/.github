@@ -21,7 +21,7 @@ The three repositories release in three different ways:
   release ships no code: it is "a dated, curated record".
 - **cap-tools:** has no tags and no releases.
 
-All releases that exist are marked as pre-releases. jan-ru/system-health shows release status from these releases
+All releases that exist are marked as pre-releases. jan-ru/control-tower shows release status from these releases
 (its ADR-0007). Its metrics come from a workflow artifact on `main` for cap-tools and my-svelte-app, and from the
 release assets for finance-tools.
 
@@ -61,18 +61,18 @@ and states only what is specific to it.
    "Latest" label, so a repository with trains names the train that holds it (finance-tools: the finance train). The
    other trains are created with `--latest=false`.
 6. **Assets:** the calling repository builds its assets in its own job and hands them over as one workflow artifact,
-   `release-assets`. It must contain `metrics.json` in jan-ru/system-health's format (its ADR-0003), measured at the
-   tag. The shared workflow refuses to create a release without it, because system-health flags every release
+   `release-assets`. It must contain `metrics.json` in jan-ru/control-tower's format (its ADR-0003), measured at the
+   tag. The shared workflow refuses to create a release without it, because control-tower flags every release
    without one once the first one carries it (its ADR-0007). A measurement that fails does not block the release:
    it is recorded in `metrics.json` as a failed gate, and what was not measured is omitted, as ADR-0003 says.
 7. **Production:** a repository deploys production only from a release, in a job of its calling workflow that runs
    after the release is created. Nothing deploys production on a push to `main`. Previews of pull requests are not
    production and are unaffected. Rolling back is deploying an earlier release again, by hand (`workflow_dispatch`
    naming the tag). A failed deploy is re-run, not re-released.
-8. **Observation:** jan-ru/system-health reads every repository with `kind = "release"`. It then describes what was
+8. **Observation:** jan-ru/control-tower reads every repository with `kind = "release"`. It then describes what was
    released, which after part 7 is what runs.
 9. **Where it lives:** the reusable workflow (`on: workflow_call`) is in this repository, at
-   `.github/workflows/release.yml`. It is not in system-health, which only observes (its ADR-0001). Callers pin it by
+   `.github/workflows/release.yml`. It is not in control-tower, which only observes (its ADR-0001). Callers pin it by
    commit SHA, and Dependabot's `github-actions` ecosystem moves the pin, so each repository adopts a change in its
    own PR.
 10. **Visibility:** this repository is **public**. GitHub does not let a public repository (my-svelte-app) call a
@@ -110,7 +110,7 @@ jobs:
   that is deployed.
 - **Running the gates again at the tag.** It costs a full CI run per release, to prove what the ruleset already
   proved for that same content.
-- **The workflow in system-health.** It would turn the observer into an actor (system-health ADR-0001).
+- **The workflow in control-tower.** It would turn the observer into an actor (control-tower ADR-0001).
 - **This repository private, shared with the private repositories only.** my-svelte-app could not use it, and there
   would be two ways again.
 
@@ -128,7 +128,7 @@ jobs:
   trains: the finance train holds "Latest", and the education train is created with `--latest=false`. Its ruleset
   adds the up-to-date requirement. With many PRs open, each merge then makes the others re-run their checks before
   they can merge. That is the price of the guard meaning "green". It moves last, because its workflow does the most.
-- **system-health** switches cap-tools and my-svelte-app to `kind = "release"`. Between releases it shows the last
+- **control-tower** switches cap-tools and my-svelte-app to `kind = "release"`. Between releases it shows the last
   release, not the latest push to `main`. That is the point, and its "commits since" column shows what is waiting.
 - **Every release** from then on is a full release, so GitHub's "Latest" label and the releases page mean what they
   say. The existing pre-releases stay as they are, as history.
