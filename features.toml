@@ -9,6 +9,7 @@ ignore = ["README.md", "docs/**", ".gitignore"]
 [[feature]]
 id = "release-workflow"
 name = "The shared release workflow: guard, notes, assets and the full release (ADR-0001)"
+spec = "docs/specs/release-workflow.md"
 code = [
   ".github/workflows/release.yml",
   "tests/test_release_workflow.py",
@@ -18,6 +19,7 @@ code = [
 [[feature]]
 id = "security-actions"
 name = "The shared security actions: gitleaks and the OpenSSF Scorecard (ADR-0002)"
+spec = "docs/specs/security-actions.md"
 code = [
   "actions/gitleaks/**",
   "actions/scorecard/**",
@@ -30,6 +32,7 @@ code = [
 [[feature]]
 id = "community-health"
 name = "The account's profile and default community health files"
+spec = "docs/specs/community-health.md"
 code = [
   "profile/README.md",
   "SECURITY.md",
@@ -40,6 +43,7 @@ code = [
 [[feature]]
 id = "ci"
 name = "This repository's own checks and dependency updates"
+spec = "docs/specs/ci.md"
 code = [
   ".github/workflows/tests.yml",
   ".github/dependabot.yml",
