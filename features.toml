@@ -1,0 +1,48 @@
+# Feature registry (jan-ru/control-tower ADR-0016): every tracked file belongs to at least one feature.
+# A feature's `code` globs are root-relative and use `**`; there are no `{a,b}` braces.
+# A spec linked here has a `## Behaviour` section whose top-level bullets each end in the tests that prove them,
+# written `path/from/root.py::TestClass::test_name`, or `untested`.
+# Check: python3 ../control-tower/scripts/features.py --root .
+
+ignore = ["README.md", "docs/**", ".gitignore"]
+
+[[feature]]
+id = "release-workflow"
+name = "The shared release workflow: guard, notes, assets and the full release (ADR-0001)"
+code = [
+  ".github/workflows/release.yml",
+  "tests/test_release_workflow.py",
+  "tests/fake_gh/gh",
+]
+
+[[feature]]
+id = "security-actions"
+name = "The shared security actions: gitleaks and the OpenSSF Scorecard (ADR-0002)"
+code = [
+  "actions/gitleaks/**",
+  "actions/scorecard/**",
+  "tests/test_gitleaks_action.py",
+  "tests/test_scorecard_shape.py",
+  "tests/fake_gitleaks/gitleaks",
+  "tests/fake_gh/gh",
+]
+
+[[feature]]
+id = "community-health"
+name = "The account's profile and default community health files"
+code = [
+  "profile/README.md",
+  "SECURITY.md",
+  "ISSUE_TEMPLATE/**",
+  "PULL_REQUEST_TEMPLATE.md",
+]
+
+[[feature]]
+id = "ci"
+name = "This repository's own checks and dependency updates"
+code = [
+  ".github/workflows/tests.yml",
+  ".github/dependabot.yml",
+  "tests/requirements.txt",
+  "features.toml",
+]
