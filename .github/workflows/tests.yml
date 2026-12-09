@@ -1,5 +1,6 @@
 # This repository's own checks: the shared release workflow's steps against a fake gh
-# (tests/), and actionlint, with shellcheck on every run: block, over all workflows here.
+# (tests/), actionlint, with shellcheck on every run: block, over all workflows here, and the
+# feature registry.
 name: tests
 
 on:
@@ -29,3 +30,24 @@ jobs:
       - uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # 1.7.12
         with:
           args: -color
+
+  # Every tracked file owned by a feature in features.toml, and every spec statement citing a test that exists
+  # (jan-ru/control-tower ADR-0016). The check is control-tower's standard-library script, pinned by commit, so
+  # every repository runs one implementation.
+  features:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jan-ru/control-tower
+          ref: 448046a59db15980616c933d336d5bd4f07f92b9
+          path: .control-tower
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: python .control-tower/scripts/features.py --root .
