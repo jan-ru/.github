@@ -1,7 +1,8 @@
 """This repository's own CI: tests.yml and dependabot.yml as files, and the feature check it runs.
 
 The feature check is control-tower's scripts/features.py. Its test runs that script when a control-tower checkout
-is at hand (CONTROL_TOWER, the features job's .control-tower, or a sibling ../control-tower), and is skipped otherwise.
+is at hand (CONTROL_TOWER, the .control-tower the test and features jobs check out, or a sibling ../control-tower);
+without one it is skipped locally and fails in CI, so CI never passes it by skipping.
 """
 
 import os
@@ -45,6 +46,9 @@ def test_every_pr_and_push_to_main_runs_the_tests_actionlint_and_the_feature_che
     tower = next(s for s in jobs["features"]["steps"] if s.get("with", {}).get("repository") == "jan-ru/control-tower")
     assert tower["with"]["path"] == ".control-tower"
     assert len(tower["with"]["ref"]) == 40
+    # the test job checks out the same control-tower, so the feature check's own test runs in CI
+    tested = next(s for s in jobs["test"]["steps"] if s.get("with", {}).get("repository") == "jan-ru/control-tower")
+    assert tested["with"] == tower["with"]
 
 
 def features_script() -> Path | None:
@@ -68,6 +72,8 @@ code = ["spec.md", "features.toml", "test_demo.py"]
 def check(tmp_path: Path, files: dict[str, str]) -> subprocess.CompletedProcess:
     script = features_script()
     if script is None:
+        if os.environ.get("CI"):  # GitHub Actions sets it
+            pytest.fail("no control-tower checkout in CI: the test job must check it out to .control-tower")
         pytest.skip("no control-tower checkout: set CONTROL_TOWER")
     for name, text in files.items():
         (tmp_path / name).write_text(text)

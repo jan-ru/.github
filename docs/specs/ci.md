@@ -29,7 +29,7 @@ On `pull_request` and on `push` to `main`, with `contents: read`. Three jobs:
 
 | Job | What it runs |
 |---|---|
-| `test` | checkout, Python 3.14, `pip install -r tests/requirements.txt`, `python -m pytest -q tests` |
+| `test` | checkout, control-tower at `448046a` into `.control-tower` (as `features`), Python 3.14, `pip install -r tests/requirements.txt`, `python -m pytest -q tests` |
 | `actionlint` | `rhysd/actionlint` 1.7.12 by digest, `-color`; the image carries shellcheck, so `run:` blocks are checked |
 | `features` | checkout without credentials, control-tower at `448046a` into `.control-tower`, Python 3.14, `python .control-tower/scripts/features.py --root .`; 5-minute timeout |
 
@@ -40,7 +40,8 @@ Weekly: `github-actions` at `/`, and `pip` at `/tests`. Callers move their own p
 ## Behaviour
 
 `tests/test_ci.py` reads `tests.yml` and `dependabot.yml`, and runs control-tower's `features.py` on a small
-repository when a control-tower checkout is at hand (skipped otherwise, as in the `test` job). Each statement ends in
+repository when a control-tower checkout is at hand: the `test` job checks one out; locally it is skipped without
+one, and in CI it fails without one. Each statement ends in
 the tests that prove it.
 
 - Every PR and every push to `main` runs the tests on Python 3.14, actionlint with shellcheck over the workflows, and
