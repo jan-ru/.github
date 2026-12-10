@@ -39,14 +39,17 @@ Weekly: `github-actions` at `/`, and `pip` at `/tests`. Callers move their own p
 
 ## Behaviour
 
-Nothing here has a test of its own; it is the harness that runs `python -m pytest -q tests`. Each statement ends in
+`tests/test_ci.py` reads `tests.yml` and `dependabot.yml`, and runs control-tower's `features.py` on a small
+repository when a control-tower checkout is at hand (skipped otherwise, as in the `test` job). Each statement ends in
 the tests that prove it.
 
 - Every PR and every push to `main` runs the tests on Python 3.14, actionlint with shellcheck over the workflows, and
-  the feature registry check. `untested`
+  the feature registry check.
+  `tests/test_ci.py::test_every_pr_and_push_to_main_runs_the_tests_actionlint_and_the_feature_check`
 - The feature check fails when a tracked file belongs to no feature or a spec cites a test that does not exist.
-  `untested`
-- Dependabot proposes weekly updates of the pinned actions and of the test requirements. `untested`
+  `tests/test_ci.py::test_the_feature_check_fails_on_an_unowned_file_or_a_citation_that_does_not_exist`
+- Dependabot proposes weekly updates of the pinned actions and of the test requirements.
+  `tests/test_ci.py::test_dependabot_updates_the_actions_and_the_test_requirements_weekly`
 
 ## Known gaps (as found on 2026-12-09)
 

@@ -54,3 +54,7 @@ def test_a_missing_version_gives_nothing():
     bare = raw()
     del bare["scorecard"]
     assert shape(bare) is None
+
+
+def test_an_overall_score_above_ten_gives_nothing():
+    assert shape(raw(score=10.1)) is None

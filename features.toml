@@ -25,7 +25,10 @@ code = [
   "actions/scorecard/**",
   "tests/test_gitleaks_action.py",
   "tests/test_scorecard_shape.py",
+  "tests/test_scorecard_action.py",
+  "tests/test_install_steps.py",
   "tests/fake_gitleaks/gitleaks",
+  "tests/fake_curl/curl",
   "tests/fake_gh/gh",
 ]
 
@@ -38,6 +41,7 @@ code = [
   "SECURITY.md",
   "ISSUE_TEMPLATE/**",
   "PULL_REQUEST_TEMPLATE.md",
+  "tests/test_community_health.py",
 ]
 
 [[feature]]
@@ -48,5 +52,6 @@ code = [
   ".github/workflows/tests.yml",
   ".github/dependabot.yml",
   "tests/requirements.txt",
+  "tests/test_ci.py",
   "features.toml",
 ]

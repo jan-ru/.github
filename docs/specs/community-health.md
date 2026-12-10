@@ -1,7 +1,7 @@
 # Community health: the account's default security policy, issue and PR templates, and a profile page
 
 - **Date:** 2026-12-09
-- **Status:** in place, static files with no tests. Describes the code at `bed5ee2`
+- **Status:** in place, static files read by `tests/test_community_health.py`. Describes the code at `bed5ee2`
 - **Decision records:** none; [ADR-0001](../adr/0001-releases-from-one-shared-workflow.md) part 10 is why this
   repository is public
 - **Code:** [`SECURITY.md`](../../SECURITY.md), [`ISSUE_TEMPLATE/`](../../ISSUE_TEMPLATE),
@@ -33,14 +33,18 @@ repository of the account, public or private, that has no file of that type.
 
 ## Behaviour
 
-Nothing here is tested: `python -m pytest -q tests` in `tests.yml` covers no file of this feature. Each statement ends
-in the tests that prove it.
+`tests/test_community_health.py` reads the files as GitHub serves them; GitHub's own part, using them for a
+repository that has none of its own, is not run. Each statement ends in the tests that prove it.
 
-- A repository with no `SECURITY.md` of its own shows this policy. `untested`
+- A repository with no `SECURITY.md` of its own shows this policy.
+  `tests/test_community_health.py::test_the_security_policy_sends_reports_to_private_reporting`
 - A repository with no issue templates of its own offers the bug report and the feature request, labelled `bug` and
-  `enhancement`. `untested`
-- A repository with no PR template of its own fills new PRs with this one. `untested`
-- `profile/README.md` lists the repositories and their Dependabot coverage. `untested`
+  `enhancement`.
+  `tests/test_community_health.py::test_the_issue_templates_are_a_bug_report_and_a_feature_request_with_their_labels`
+- A repository with no PR template of its own fills new PRs with this one.
+  `tests/test_community_health.py::test_the_pr_template_has_its_sections_and_the_definition_of_done`
+- `profile/README.md` lists the repositories and their Dependabot coverage.
+  `tests/test_community_health.py::test_the_profile_gives_every_repository_its_dependabot_coverage`
 
 ## Known gaps (as found on 2026-12-09)
 

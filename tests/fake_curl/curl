@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# A stand-in for curl, for the install steps' tests. It appends its arguments, one JSON list per call, to
+# $FAKE_CURL_LOG, and writes the file $FAKE_CURL_BODY to the path after -o, as if downloaded.
+python3 -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "$@" >> "$FAKE_CURL_LOG"
+while [ $# -gt 0 ]; do
+  if [ "$1" = "-o" ]; then
+    cp "$FAKE_CURL_BODY" "$2"
+  fi
+  shift
+done
