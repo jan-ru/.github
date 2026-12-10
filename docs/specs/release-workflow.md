@@ -111,7 +111,8 @@ bash against `tests/fake_gh/gh`. Each statement ends in the tests that prove it.
   `tests/test_release_workflow.py::test_the_latest_run_of_a_check_decides_a_failure`,
   `tests/test_release_workflow.py::test_a_failed_required_check_is_refused_by_name`,
   `tests/test_release_workflow.py::test_every_failed_check_is_named`
-- A `neutral` check run counts as passing. `untested`
+- A `neutral` check run counts as passing.
+  `tests/test_release_workflow.py::test_a_neutral_required_check_counts_as_passed`
 - A check with no check run is decided by the commit status of that name: `success` passes, a failure is refused,
   and none at all is refused as `missing`.
   `tests/test_release_workflow.py::test_a_release_that_meets_every_part_passes`,
@@ -142,8 +143,10 @@ bash against `tests/fake_gh/gh`. Each statement ends in the tests that prove it.
   `tests/test_release_workflow.py::test_metrics_measured_elsewhere_are_refused`
 - The workflow never makes a pre-release.
   `tests/test_release_workflow.py::test_the_workflow_never_makes_a_pre_release`
-- A caller that uploaded no assets artifact fails at the download step, before the release step. `untested`
-- Two runs for the same tag do not overlap. `untested`
+- A caller that uploaded no assets artifact fails at the download step, before the release step.
+  `tests/test_release_workflow.py::test_a_missing_assets_artifact_fails_before_the_release_step`
+- Two runs for the same tag do not overlap.
+  `tests/test_release_workflow.py::test_two_runs_for_the_same_tag_do_not_overlap`
 
 ## Known gaps (as found on 2026-12-09)
 

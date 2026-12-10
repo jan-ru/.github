@@ -63,7 +63,8 @@ JSON, or empty) and `file` (its path, set only with a result). The calling job g
 ## Behaviour
 
 The tests run with `python -m pytest -q tests` in `tests.yml`: the gitleaks scan step read out of `action.yml` and run
-with bash against the stand-in, and `shape.jq` with the `jq` on `PATH`. Each statement ends in the tests that prove it.
+with bash against the stand-in, Scorecard's run step against a stand-in binary, both install steps against a
+stand-in `curl`, and `shape.jq` with the `jq` on `PATH`. Each statement ends in the tests that prove it.
 
 ### gitleaks
 
@@ -73,7 +74,8 @@ with bash against the stand-in, and `shape.jq` with the `jq` on `PATH`. Each sta
   `tests/test_gitleaks_action.py::test_tree_with_nothing_found_is_zero`
 - `scan: tree` fails and sets no `count` when gitleaks exits non-zero, or its report is missing or not a list.
   `tests/test_gitleaks_action.py::test_tree_fails_and_sets_no_count_when_the_scan_fails`
-- `scan: tree` does not fail on a finding (`--exit-code 0`). `untested`
+- `scan: tree` does not fail on a finding (`--exit-code 0`).
+  `tests/test_gitleaks_action.py::test_tree_does_not_fail_on_a_finding`
 - `scan: commits` scans exactly `base..head`, redacted, and fails on a finding.
   `tests/test_gitleaks_action.py::test_commits_scans_exactly_the_range`,
   `tests/test_gitleaks_action.py::test_commits_fails_on_a_finding`
@@ -82,8 +84,10 @@ with bash against the stand-in, and `shape.jq` with the `jq` on `PATH`. Each sta
   `tests/test_gitleaks_action.py::test_commits_needs_both_ends`
 - Any other `scan` fails without running gitleaks.
   `tests/test_gitleaks_action.py::test_an_unknown_scan_is_refused`
-- The scan runs in the `path` input's directory. `untested`
-- The install step refuses a download whose SHA-256 does not match. `untested`
+- The scan runs in the `path` input's directory.
+  `tests/test_gitleaks_action.py::test_the_scan_runs_in_the_path_inputs_directory`
+- The install step refuses a download whose SHA-256 does not match.
+  `tests/test_install_steps.py::test_gitleaks_install_refuses_a_download_whose_sha256_does_not_match`
 
 ### Scorecard
 
@@ -96,10 +100,13 @@ with bash against the stand-in, and `shape.jq` with the `jq` on `PATH`. Each sta
 - An overall score of -1, or an empty or missing version, gives nothing.
   `tests/test_scorecard_shape.py::test_an_overall_minus_one_gives_nothing`,
   `tests/test_scorecard_shape.py::test_a_missing_version_gives_nothing`
-- An overall score above 10 gives nothing. `untested`
+- An overall score above 10 gives nothing.
+  `tests/test_scorecard_shape.py::test_an_overall_score_above_ten_gives_nothing`
 - The action sets `result` and `file` from the shaped result, or only a step-summary line when there is none.
-  `untested`
-- The install step refuses a download whose SHA-256 does not match. `untested`
+  `tests/test_scorecard_action.py::test_a_shaped_result_sets_result_and_file`,
+  `tests/test_scorecard_action.py::test_no_shaped_result_sets_only_a_summary_line`
+- The install step refuses a download whose SHA-256 does not match.
+  `tests/test_install_steps.py::test_scorecard_install_refuses_a_download_whose_sha256_does_not_match`
 
 ## Known gaps (as found on 2026-12-09)
 
@@ -110,7 +117,7 @@ with bash against the stand-in, and `shape.jq` with the `jq` on `PATH`. Each sta
 - ADR-0002 names businessglossary as the first caller with the others to follow; local checkouts of finance-tools,
   my-svelte-app and businessglossary all call the actions now.
 - `tests/fake_gh/gh` is listed under this feature in `features.toml`, but no security test uses it.
-- Locally, `python -m pytest -q tests` on Python 3.14.7 passed 59 of 59; the install steps and Scorecard itself run
+- Locally, `python -m pytest -q tests` on Python 3.14.7 passed 59 of 59; the real downloads and Scorecard itself run
   only in Actions.
 
 ## Out of scope

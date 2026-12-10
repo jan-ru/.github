@@ -124,3 +124,20 @@ def test_an_unknown_scan_is_refused(tmp_path, repo):
     assert r.proc.returncode != 0
     assert "scan must be tree or commits" in r.proc.stdout
     assert r.calls == []
+
+
+def test_tree_does_not_fail_on_a_finding(tmp_path, repo):
+    r = Run(tmp_path, repo, report='[{"RuleID": "a"}]', SCAN="tree")
+    assert r.proc.returncode == 0, r.proc.stderr
+    (call,) = r.calls
+    # gitleaks exits 1 on a finding unless told otherwise
+    assert call[call.index("--exit-code") + 1] == "0"
+
+
+def test_the_scan_runs_in_the_path_inputs_directory():
+    action = yaml.safe_load(ACTION.read_text())
+    assert action["inputs"]["path"]["default"] == "."
+    step = next(s for s in action["runs"]["steps"] if s.get("id") == "scan")
+    assert step["working-directory"] == "${{ inputs.path }}"
+    # and both scans name the working directory, not another
+    assert [line.split()[-1] for line in step["run"].splitlines() if line.strip().startswith("gitleaks ")] == [".", "."]

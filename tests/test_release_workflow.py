@@ -184,6 +184,16 @@ def test_a_skipped_required_check_counts_as_passed(tmp_path):
     assert guard(tmp_path, fx).ok
 
 
+def test_a_neutral_required_check_counts_as_passed(tmp_path):
+    fx = fixtures()
+    fx[f"repos/{REPO}/commits/{HEAD}/check-runs#check_name=test&filter=latest"] = check_runs(
+        ("neutral", "2026-11-22T09:00:00Z")
+    )
+    run = guard(tmp_path, fx)
+    assert run.ok, run.proc.stderr
+    assert "check ok: test (neutral)" in run.proc.stdout
+
+
 def test_the_latest_run_of_a_check_decides_a_pass(tmp_path):
     fx = fixtures()
     fx[f"repos/{REPO}/commits/{HEAD}/check-runs#check_name=test&filter=latest"] = check_runs(
@@ -442,3 +452,25 @@ def test_metrics_measured_elsewhere_are_refused(tmp_path, change):
 
 def test_the_workflow_never_makes_a_pre_release():
     assert "--prerelease" not in WORKFLOW.read_text()
+
+
+def release_job() -> dict:
+    return yaml.safe_load(WORKFLOW.read_text())["jobs"]["release"]
+
+
+def test_a_missing_assets_artifact_fails_before_the_release_step():
+    steps = release_job()["steps"]
+    download = next(i for i, s in enumerate(steps) if s.get("uses", "").startswith("actions/download-artifact@"))
+    publish_at = next(i for i, s in enumerate(steps) if s.get("id") == "publish")
+    assert download < publish_at
+    assert steps[download]["with"]["name"] == "${{ inputs.assets-artifact }}"
+    # download-artifact fails when the named artifact does not exist; nothing lets the job go on past it
+    assert "continue-on-error" not in steps[download]
+    assert "if" not in steps[publish_at]
+
+
+def test_two_runs_for_the_same_tag_do_not_overlap():
+    assert release_job()["concurrency"] == {
+        "group": "release-${{ inputs.tag || github.ref_name }}",
+        "cancel-in-progress": False,
+    }
