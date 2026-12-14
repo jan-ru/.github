@@ -44,7 +44,7 @@ repository when a control-tower checkout is at hand: the `test` job checks one o
 one, and in CI it fails without one. Each statement ends in
 the tests that prove it.
 
-- Every PR and every push to `main` runs the tests on Python 3.14, actionlint with shellcheck over the workflows, and
+- Every PR and every push to `main` runs the tests on Python 3.14 and, in a job that is not required, on 3.15; actionlint with shellcheck over the workflows, and
   the feature registry check.
   `tests/test_ci.py::test_every_pr_and_push_to_main_runs_the_tests_actionlint_and_the_feature_check`
 - The feature check fails when a tracked file belongs to no feature or a spec cites a test that does not exist.

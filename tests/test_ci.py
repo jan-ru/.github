@@ -30,7 +30,7 @@ def test_every_pr_and_push_to_main_runs_the_tests_actionlint_and_the_feature_che
     # PyYAML reads the key `on` as True
     assert wf[True] == {"pull_request": None, "push": {"branches": ["main"]}}
     jobs = wf["jobs"]
-    assert set(jobs) == {"test", "actionlint", "features"}
+    assert set(jobs) == {"test", "test-python-next", "actionlint", "features"}
     for job in jobs.values():
         assert not any("continue-on-error" in s for s in job["steps"])
         assert "if" not in job
@@ -38,6 +38,13 @@ def test_every_pr_and_push_to_main_runs_the_tests_actionlint_and_the_feature_che
     python = next(s for s in jobs["test"]["steps"] if s.get("uses", "").startswith("actions/setup-python@"))
     assert python["with"]["python-version"] == "3.14"
     assert runs(jobs["test"])[-1] == "python -m pytest -q tests"
+
+    # the same tests on the next Python, ahead of moving the floor; the job's steps match `test` but for the version
+    nxt = jobs["test-python-next"]
+    nxt_python = next(s for s in nxt["steps"] if s.get("uses", "").startswith("actions/setup-python@"))
+    assert nxt_python["with"]["python-version"] == "3.15"
+    assert runs(nxt) == runs(jobs["test"])
+    nxt_tower = next(s for s in nxt["steps"] if s.get("with", {}).get("repository") == "jan-ru/control-tower")
 
     (lint,) = jobs["actionlint"]["steps"][1:]
     assert lint["uses"].startswith("docker://rhysd/actionlint@sha256:")
@@ -49,6 +56,7 @@ def test_every_pr_and_push_to_main_runs_the_tests_actionlint_and_the_feature_che
     # the test job checks out the same control-tower, so the feature check's own test runs in CI
     tested = next(s for s in jobs["test"]["steps"] if s.get("with", {}).get("repository") == "jan-ru/control-tower")
     assert tested["with"] == tower["with"]
+    assert nxt_tower["with"] == tower["with"]
 
 
 def features_script() -> Path | None:
