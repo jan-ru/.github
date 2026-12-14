@@ -17,6 +17,9 @@ concerns a single repository stays in that repository.
 | [`profile/README.md`](profile/README.md) | A list of the repositories. |
 | [`tests/`](tests) | pytest suites for the release workflow's inline step scripts (read out of the workflow file and run against a fake `gh`), the gitleaks action and the Scorecard result's shape. |
 | [`docs/adr/`](docs/adr/README.md) | The design decisions. |
+| [`docs/specs/`](docs/specs) | The as-built spec of each feature, each statement citing its tests. |
+| [`features.toml`](features.toml) | The feature registry (control-tower ADR-0016): every tracked file belongs to a feature, and each feature links its spec. |
+| [`.github/dependabot.yml`](.github/dependabot.yml) | Weekly updates of the actions pinned here and of `tests/requirements.txt`. |
 
 ## Who uses it
 
@@ -26,6 +29,7 @@ concerns a single repository stays in that repository.
 | [finance-tools](https://github.com/jan-ru/finance-tools) | ✓ | ✓ |
 | [my-svelte-app](https://github.com/jan-ru/my-svelte-app) | ✓ | ✓ |
 | [businessglossary](https://github.com/jan-ru/businessglossary) | | ✓ |
+| [infra](https://github.com/jan-ru/infra) | | ✓ |
 
 [control-tower](https://github.com/jan-ru/control-tower) draws these edges in its dependency graph, read from the
 callers' workflow files.
@@ -49,4 +53,8 @@ python -m pip install -r tests/requirements.txt   # Python 3.14, as CI
 python -m pytest -q tests
 ```
 
-CI ([`tests.yml`](.github/workflows/tests.yml)) also runs actionlint, with shellcheck, over every workflow here.
+CI ([`tests.yml`](.github/workflows/tests.yml)) runs these tests on Python 3.14 (`test`), and again on 3.15
+(`test (Python 3.15)`, not a required check, ahead of moving the floor). It also runs actionlint, with shellcheck,
+over every workflow here, and control-tower's feature check (`features`) over `features.toml`. The feature check's
+own test needs a control-tower checkout (`CONTROL_TOWER`, `.control-tower` or a sibling `../control-tower`); without
+one it is skipped locally.
