@@ -8,7 +8,7 @@
   [`tests/test_release_workflow.py`](../../tests/test_release_workflow.py) with the stand-in
   [`tests/fake_gh/gh`](../../tests/fake_gh/gh)
 - **Related:** [security actions](security-actions.md), [CI](ci.md), [community health](community-health.md).
-  Callers: finance-tools and my-svelte-app (`release-assets.yml`), and cap-tools by the README's table
+  Callers: finance-tools and my-svelte-app (`release-assets.yml`), and cap-tools and infra by the README's table
 
 ## Goal
 
