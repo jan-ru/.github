@@ -29,7 +29,7 @@ concerns a single repository stays in that repository.
 | [finance-tools](https://github.com/jan-ru/finance-tools) | ✓ | ✓ |
 | [my-svelte-app](https://github.com/jan-ru/my-svelte-app) | ✓ | ✓ |
 | [businessglossary](https://github.com/jan-ru/businessglossary) | | ✓ |
-| [infra](https://github.com/jan-ru/infra) | | ✓ |
+| [infra](https://github.com/jan-ru/infra) | ✓ | ✓ |
 
 [control-tower](https://github.com/jan-ru/control-tower) draws these edges in its dependency graph, read from the
 callers' workflow files.

@@ -7,7 +7,7 @@ decision-makers: Jan-Ru Muller (sole maintainer)
 
 - **Accepted:** 2026-11-22, in #1.
 - **Applies to:** every repository of `jan-ru` that holds production software. Today those are `finance-tools`,
-  `cap-tools` and `my-svelte-app`.
+  `cap-tools`, `my-svelte-app` and, since 2026-12-18, `infra`, with the exception to part 7 under *Exceptions*.
 - **Component:** `.github/workflows/release.yml` in this repository (still to be written), and the calling workflow
   in each repository.
 
@@ -81,6 +81,15 @@ and states only what is specific to it.
     This repository holds only issue and PR templates and this workflow, and no secrets. Secrets stay in each
     calling repository and are passed explicitly.
 
+### Exceptions
+
+- **infra deploys by hand (part 7), amended 2026-12-18.** infra's production is servers, not an app: its Deploy
+  workflow creates and changes the shared Hetzner host and Rivet's control plane, and also destroys them. A deploy
+  there is a decision a person makes, so it is not a job that runs after every release. What part 7 is for still
+  holds: infra's Deploy workflow runs only by hand from a tag that has a published release and refuses any other ref,
+  and its `production` environment accepts only CalVer tags. So production is always a release, a rollback is a run
+  from an earlier release's tag, and nothing deploys on a push to `main`. Parts 1 to 6 apply unchanged.
+
 ### The shape of a calling workflow
 
 ```yaml
@@ -128,6 +137,10 @@ jobs:
   trains: the finance train holds "Latest", and the education train is created with `--latest=false`. Its ruleset
   adds the up-to-date requirement. With many PRs open, each merge then makes the others re-run their checks before
   they can merge. That is the price of the guard meaning "green". It moves last, because its workflow does the most.
+- **infra** (amended 2026-12-18) gets a root `CHANGELOG.md`, its `release-assets.yml` (which ran after a release made
+  by hand) becomes a calling workflow whose `assets` job hands over `metrics.json` and `sbom.cdx.json`, its `main`
+  ruleset requires its type check too, and its Deploy workflow and `production` environment accept only released
+  tags. Its first release, 2026.12.18, was made by hand before this and stays as it is.
 - **system-health** switches cap-tools and my-svelte-app to `kind = "release"`. Between releases it shows the last
   release, not the latest push to `main`. That is the point, and its "commits since" column shows what is waiting.
 - **Every release** from then on is a full release, so GitHub's "Latest" label and the releases page mean what they
