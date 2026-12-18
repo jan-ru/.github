@@ -150,8 +150,8 @@ bash against `tests/fake_gh/gh`. Each statement ends in the tests that prove it.
 
 ## Known gaps (as found on 2026-12-09)
 
-- **ADR-0001 is behind the code.** It still calls the workflow "still to be written", names jan-ru/system-health
-  (now control-tower), and its calling example grants only `contents: write`; the workflow also needs
+- **ADR-0001 is behind the code.** It still calls the workflow "still to be written", and its calling example grants
+  only `contents: write`; the workflow also needs
   `pull-requests`, `checks` and `statuses` read, as its header says. The code adds what the ADR does not state: the
   CalVer pattern check, the ruleset-shape refusals, commit statuses as a fallback for check runs, the `tag` re-run
   input and the `assets-artifact` input.
