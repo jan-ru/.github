@@ -4,7 +4,7 @@
 # written `path/from/root.py::TestClass::test_name`, or `untested`.
 # Check: python3 ../control-tower/scripts/features.py --root .
 
-ignore = ["README.md", "docs/**", ".gitignore"]
+ignore = ["AGENTS.md", "CLAUDE.md", "README.md", "docs/**", ".gitignore"]
 
 [[feature]]
 id = "release-workflow"
