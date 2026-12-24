@@ -54,6 +54,6 @@ def test_the_profile_gives_every_repository_its_dependabot_coverage():
     covered = table_repos(text, "Dependabot coverage")
     assert repos and covered
     assert set(covered) <= set(repos)
-    none_yet = re.search(r"^(.+) have no Dependabot configuration yet\.$", text, re.M)
+    none_yet = re.search(r"^(.+) (?:has|have) no Dependabot configuration yet\.$", text, re.M)
     uncovered = re.split(r", | and ", none_yet.group(1)) if none_yet else []
     assert sorted(covered + uncovered) == sorted(repos)
