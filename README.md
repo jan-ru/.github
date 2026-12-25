@@ -30,6 +30,8 @@ concerns a single repository stays in that repository.
 | [my-svelte-app](https://github.com/jan-ru/my-svelte-app) | ✓ | ✓ |
 | [businessglossary](https://github.com/jan-ru/businessglossary) | | ✓ |
 | [infra](https://github.com/jan-ru/infra) | ✓ | ✓ |
+| [control-tower](https://github.com/jan-ru/control-tower) | ✓ | ✓ |
+| [design-tokens](https://github.com/jan-ru/design-tokens) | | ✓ |
 
 [control-tower](https://github.com/jan-ru/control-tower) draws these edges in its dependency graph, read from the
 callers' workflow files.
