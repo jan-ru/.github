@@ -46,12 +46,15 @@ code = [
 
 [[feature]]
 id = "ci"
-name = "This repository's own checks and dependency updates"
+name = "This repository's own checks, metrics and dependency updates"
 spec = "docs/specs/ci.md"
 code = [
   ".github/workflows/tests.yml",
+  ".github/workflows/metrics.yml",
+  "scripts/metrics.py",
   ".github/dependabot.yml",
   "tests/requirements.txt",
   "tests/test_ci.py",
+  "tests/test_metrics.py",
   "features.toml",
 ]
