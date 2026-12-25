@@ -1,0 +1,73 @@
+# This repository's own metrics.json (jan-ru/control-tower ADR-0003), which control-tower's collector takes from the
+# newest `metrics` artifact of a run on main. scripts/metrics.py writes it; docs/specs/ci.md says what it holds.
+#
+# Measured, not a gate: each measuring step may fail, its outcome goes into `gates`, and the file is still written. The
+# required checks stay in tests.yml. A pull request builds and checks the file without uploading it.
+name: metrics
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  metrics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The secrets in this repository's files, so before control-tower is checked out. A failed scan leaves the count
+      # empty, which is not measured.
+      - id: secrets
+        continue-on-error: true
+        uses: ./actions/gitleaks
+        with:
+          scan: tree
+      # The feature check and the metrics schema; the same commit as in tests.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jan-ru/control-tower
+          ref: 448046a59db15980616c933d336d5bd4f07f92b9
+          path: .control-tower
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: python -m pip install --quiet -r tests/requirements.txt
+      - id: tests
+        continue-on-error: true
+        run: python -m pytest -q tests --junitxml="$RUNNER_TEMP/junit.xml"
+      - id: actionlint
+        continue-on-error: true
+        uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # 1.7.12
+        with:
+          args: -color
+      - id: features
+        continue-on-error: true
+        run: python .control-tower/scripts/features.py --root .
+      - name: Write metrics.json
+        env:
+          TESTS: ${{ steps.tests.outcome }}
+          ACTIONLINT: ${{ steps.actionlint.outcome }}
+          FEATURES: ${{ steps.features.outcome }}
+          SECRETS_FOUND: ${{ steps.secrets.outputs.count }}
+        run: |
+          python scripts/metrics.py --junit "$RUNNER_TEMP/junit.xml" --gate "tests=$TESTS" \
+            --gate "actionlint=$ACTIONLINT" --gate "features=$FEATURES" --secrets-found "$SECRETS_FOUND" > metrics.json
+          cat metrics.json
+      - name: Check it against control-tower's schema
+        run: >-
+          pipx run check-jsonschema==0.40.0
+          --schemafile .control-tower/schema/metrics.v1.schema.json metrics.json
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: metrics
+          path: metrics.json
+          retention-days: 90
+          if-no-files-found: error
