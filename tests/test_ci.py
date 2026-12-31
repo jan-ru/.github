@@ -1,4 +1,4 @@
-"""This repository's own CI: tests.yml and dependabot.yml as files, and the feature check it runs.
+"""This repository's own CI: tests.yml, report.yml and dependabot.yml as files, and the feature check it runs.
 
 The feature check is control-tower's scripts/features.py. Its test runs that script when a control-tower checkout
 is at hand (CONTROL_TOWER, the .control-tower the test and features jobs check out, or a sibling ../control-tower);
@@ -127,3 +127,14 @@ def test_dependabot_updates_the_actions_and_the_test_requirements_weekly():
         ("pip", "/tests", "weekly"),
     }
     assert (ROOT / "tests" / "requirements.txt").is_file()
+
+
+def test_the_daily_report_is_control_tower_s_shared_workflow_which_may_only_read():
+    report = yaml.safe_load((ROOT / ".github" / "workflows" / "report.yml").read_text())
+    assert set(report[True]) == {"schedule", "workflow_dispatch"}
+    assert report["permissions"] == {"actions": "read", "contents": "read", "id-token": "write", "issues": "read"}
+    assert list(report["jobs"]) == ["report"]
+    assert set(report["jobs"]["report"]) == {"uses"}  # no secret, no input and no right of its own
+    called, commit = report["jobs"]["report"]["uses"].split("@")
+    assert called == "jan-ru/control-tower/.github/workflows/repository-report.yml"
+    assert len(commit) == 40

@@ -1,0 +1,20 @@
+name: Report
+
+# This repository's daily report on itself, made and sent by jan-ru/control-tower's shared workflow (its ADR-0050 to
+# ADR-0052): the page is the run's summary, and report.json goes to the app at https://report.jrmuller.nl, behind a
+# login. Its spec says what the report holds and what it leaves out: docs/specs/repository-report.md there.
+on:
+  schedule:
+    - cron: "17 5 * * *" # daily, 05:17 UTC
+  workflow_dispatch:
+
+# All that the shared workflow needs: a called workflow gets no more than its caller grants.
+permissions:
+  actions: read
+  contents: read
+  id-token: write # GitHub's signed token, which tells the receiver whose run this is; it changes nothing here
+  issues: read
+
+jobs:
+  report:
+    uses: jan-ru/control-tower/.github/workflows/repository-report.yml@34a8f2b415d173666d33bec4ebfa119c2ba562a4 # main, 2026-12-31; the next release replaces it

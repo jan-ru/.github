@@ -51,6 +51,7 @@ spec = "docs/specs/ci.md"
 code = [
   ".github/workflows/tests.yml",
   ".github/workflows/metrics.yml",
+  ".github/workflows/report.yml",
   "scripts/metrics.py",
   ".github/dependabot.yml",
   "tests/requirements.txt",
