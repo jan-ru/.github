@@ -1,4 +1,4 @@
-# CI: this repository's own tests, actionlint, the feature registry check, its metrics, and Dependabot
+# CI: this repository's own tests, actionlint, the feature registry check, its metrics, its daily report, and Dependabot
 
 - **Date:** 2026-12-09
 - **Status:** implemented; runs on every PR and push to `main`. Describes the code at `bed5ee2`
@@ -7,6 +7,7 @@
   `features.toml` and ADR-0003 for `metrics.json`
 - **Code:** [`.github/workflows/tests.yml`](../../.github/workflows/tests.yml),
   [`.github/workflows/metrics.yml`](../../.github/workflows/metrics.yml), [`scripts/metrics.py`](../../scripts/metrics.py),
+  [`.github/workflows/report.yml`](../../.github/workflows/report.yml),
   [`.github/dependabot.yml`](../../.github/dependabot.yml), [`tests/requirements.txt`](../../tests/requirements.txt),
   [`features.toml`](../../features.toml)
 - **Related:** [release workflow](release-workflow.md), [security actions](security-actions.md),
@@ -53,13 +54,19 @@ Left out, so not measured:
 - **`vulnerabilities`:** the dependencies are the two test requirements, and no scanner runs over them here.
 - **`scorecard`:** not run here.
 
+## `report.yml`
+
+Every day at 05:17 UTC, or by hand, jan-ru/control-tower's shared workflow makes this repository's report on itself: a page
+as the run's summary, and a file that goes to the app at `https://report.jrmuller.nl`, behind a login (control-tower
+ADR-0050 to ADR-0052). It may read this repository, and uses no secret.
+
 ## `dependabot.yml`
 
 Weekly: `github-actions` at `/`, and `pip` at `/tests`. Callers move their own pins to this repository.
 
 ## Behaviour
 
-`tests/test_ci.py` reads `tests.yml` and `dependabot.yml`, and runs control-tower's `features.py` on a small
+`tests/test_ci.py` reads `tests.yml`, `report.yml` and `dependabot.yml`, and runs control-tower's `features.py` on a small
 repository when a control-tower checkout is at hand: the `test` job checks one out; locally it is skipped without
 one, and in CI it fails without one. Each statement ends in
 the tests that prove it.
@@ -90,6 +97,9 @@ the tests that prove it.
   `tests/test_metrics.py::test_no_secrets_is_0_and_a_failed_scan_is_left_out`
 - The secret scan covers this repository's files only, not control-tower's.
   `tests/test_metrics.py::test_the_secrets_are_counted_in_this_repository_only`
+- The daily report comes from control-tower's shared workflow, pinned to a commit, daily and by hand, which may only read
+  and ask for a signed token.
+  `tests/test_ci.py::test_the_daily_report_is_control_tower_s_shared_workflow_which_may_only_read`
 - Dependabot proposes weekly updates of the pinned actions and of the test requirements.
   `tests/test_ci.py::test_dependabot_updates_the_actions_and_the_test_requirements_weekly`
 
