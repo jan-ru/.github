@@ -17,4 +17,4 @@ permissions:
 
 jobs:
   report:
-    uses: jan-ru/control-tower/.github/workflows/repository-report.yml@34a8f2b415d173666d33bec4ebfa119c2ba562a4 # main, 2026-12-31; the next release replaces it
+    uses: jan-ru/control-tower/.github/workflows/repository-report.yml@bbc449bb8e233f506d6dce22bb5e0d836e74063f # 2027.01.01
