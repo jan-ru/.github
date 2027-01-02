@@ -443,11 +443,6 @@ def test_a_register_in_code_with_an_escaped_tab_in_an_entity_is_refused(run):
     refused(run({"a.ts": text}, MADE_UP), f"a.ts:2: {RULE}", never=("PLANTED",))
 
 
-def test_code_that_only_reads_registers_passes(run):
-    text = '"""Reads a register such as:\n\n[[policy]]\n[[risk]]\nentity = ""\n"""\nrows[scale.entity]\n'
-    assert run({"reader.py": text}, MADE_UP).returncode == 0
-
-
 def test_a_scale_header_with_twenty_thousand_spaces_is_checked_in_linear_time(run):
     text = '[[policy]]\nentity = "EXAMPLE"\n\n[[risk]]\nentity = "EXAMPLE"\n\n[scale.' + " " * 20_000 + "\n"
     assert run({"r.toml": text}, MADE_UP, timeout=20).returncode == 0
@@ -463,12 +458,30 @@ def test_a_scale_header_with_twenty_thousand_spaces_is_checked_in_linear_time(ru
                  '[[risk]]\\nentity = \\"EXAMPLE\\"\\n"\n'),
         ("a.ts", '// made by a script\nexport const R = "[[policy]]\\nentity = \\"EXAMPLE\\"\\n'
                  '[[risk]]\\nentity = \\"EXAMPLE\\"\\n[scale.\\"PLANTED\\\\tBV\\"]\\n"\n'),
-        ("a.py", "[[policy]]\nentity = '''\nEXAMPLE'''\n[[risk]]\nentity = \"EXAMPLE\"\n"),
+        (
+            "a.py",
+            "R = load('''[[policy]]\nentity = \"\"\"\nPLANTED\"\"\"\n[[risk]]\n''')\n",
+        ),
+        (
+            "a.py",
+            "R = load('''[[policy]]\nentity = \"\"\"\nPLANTED\"\"\"\n[[risk]]\nentity = \"EXAMPLE\"\n''')\n",
+        ),
     ],
-    ids=["escaped-tab-in-name", "escaped-line-break-in-name", "scale-name-escaped-tab", "triple-quote-next-line"],
+    ids=[
+        "escaped-tab-in-name",
+        "escaped-line-break-in-name",
+        "scale-name-escaped-tab",
+        "triple-quote-next-line",
+        "triple-quote-next-line-beside-example",
+    ],
 )
 def test_a_name_in_code_that_does_not_end_on_its_line_is_refused_with_its_line(run, name, text):
     refused(run({name: text}, MADE_UP), f"{name}:2: {RULE}", never=("PLANTED", "BV"))
+
+
+def test_a_toml_name_on_the_line_after_the_quotes_is_refused_with_its_line(run):
+    text = '[[policy]]\nentity = """\nEXAMPLE"""\n[[risk]]\nentity = "EXAMPLE"\n'
+    refused(run({"r.toml": text}, MADE_UP), f"r.toml:2: {RULE}")
 
 
 @pytest.mark.parametrize("escape", ["\\'", "\\u0027"], ids=["backslash-quote", "unicode-escape"])
@@ -484,7 +497,7 @@ def test_a_scale_key_inside_a_risk_is_not_a_company_scale(run):
 
 
 def test_code_that_reads_a_register_for_a_listed_company_passes(run):
-    text = '"""Reads a register such as:\n\n[[policy]]\n[[risk]]\nentity = "EXAMPLE"\n"""\n'
+    text = '"""Reads a register such as:\n\n[[policy]]\n[[risk]]\nentity = "EXAMPLE"\nentity = ""\n"""\n'
     text += "rows[scale.entity]\nd = [scale.domain]\n"
     assert run({"reader.py": text}, MADE_UP).returncode == 0
 

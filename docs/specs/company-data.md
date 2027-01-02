@@ -69,7 +69,7 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
   `tests/test_company_data.py::test_one_kind_of_table_or_no_entity_is_not_a_register`,
   `tests/test_company_data.py::test_an_empty_entity_in_a_register_is_refused_once_without_a_line`
 - A register that the patterns do not see in TOML (quoted table names, inline arrays, a TOML escape in a name,
-  a quote in a name, a multi-line string, an integer entity) is refused, and its one finding has no line. When the
+  a quote in a name, a triple-quoted string, an integer entity) is refused, and its one finding has no line. When the
   patterns see the register, its finding names the line.
   `tests/test_company_data.py::test_a_toml_register_the_patterns_do_not_see_is_refused_without_a_line`
 - Inside code, a register is found by its patterns, including one held as an escaped string. Its quotes may be written
@@ -80,9 +80,11 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
   `tests/test_company_data.py::test_a_register_in_code_with_single_quotes_written_as_escapes_is_refused`,
   `tests/test_company_data.py::test_a_register_in_code_whose_string_starts_with_a_scale_header_is_refused`,
   `tests/test_company_data.py::test_code_that_reads_a_register_for_a_listed_company_passes`
-- In a register in code, a name that does not end on its line (an escaped tab or line break inside it, an opening
-  `'''`, or a scale name split the same way) is refused with the line.
+- In a register, in code or in a TOML file, a name that does not end on its line (an escaped tab or line break inside
+  it, an opening `'''` or `"""`, or a scale name split the same way) is refused with the line. A TOML file's
+  `entity = """` with its name on the next line is one.
   `tests/test_company_data.py::test_a_name_in_code_that_does_not_end_on_its_line_is_refused_with_its_line`,
+  `tests/test_company_data.py::test_a_toml_name_on_the_line_after_the_quotes_is_refused_with_its_line`,
   `tests/test_company_data.py::test_a_register_in_code_with_an_escaped_tab_in_an_entity_is_refused`
 - A file nested too deeply for the TOML parser is refused, without a line; the other files are still checked.
   `tests/test_company_data.py::test_a_file_nested_too_deeply_is_refused_and_the_other_files_are_checked`
@@ -130,6 +132,7 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
 ## Not covered
 
 - A company's name in ordinary text, in a comment of a register, or in code that is not a register.
+- In code, a scale header that does not start a line or a string, such as one behind a comment mark.
 - Images, and what is inside an approved data file or an archive.
 - An IBAN with other separators (dots, hyphens), or split over two lines.
 - A scale that is not at a document's top level.
