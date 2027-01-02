@@ -58,24 +58,42 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
   `tests/test_company_data.py::test_an_iban_with_a_wrong_check_number_passes`,
   `tests/test_company_data.py::test_a_valid_iban_passes_when_the_file_is_on_the_list`,
   `tests/test_company_data.py::test_a_listed_iban_file_with_other_content_is_refused`
-- A company register passes only when every company in it is in `made_up_companies`, by exactly that name. It is told by
-  its structure, under any name: at least two kinds of its tables (policy, objective, risk, appetite, control,
-  assessment, acceptance, indicator, procedure) and an `entity` with a quoted value.
+- A company register passes only when every company in it is in `made_up_companies`, by exactly that name. A TOML
+  document is judged by its parsed content: a register has at least two kinds of its tables (policy, objective, risk,
+  appetite, control, assessment, acceptance, indicator, procedure), and its `entity` values and `[scale.<company>]`
+  names are checked. Under any name, a file with only one kind of table, or no entity, is not a register.
   `tests/test_company_data.py::test_a_register_for_an_unlisted_company_is_refused_under_any_name`,
   `tests/test_company_data.py::test_a_register_for_made_up_companies_passes`,
   `tests/test_company_data.py::test_a_company_passes_only_under_exactly_its_listed_name`,
-  `tests/test_company_data.py::test_one_kind_of_table_or_no_entity_is_not_a_register`
-- A register held as an escaped string in code is one too. Its findings name the line of the string.
-  `tests/test_company_data.py::test_a_register_inside_a_string_in_code_is_refused`
-- The companies that name a register's `[scale.<company>]` tables count too.
-  `tests/test_company_data.py::test_the_companies_of_a_register_s_scales_count_too`
+  `tests/test_company_data.py::test_one_kind_of_table_or_no_entity_is_not_a_register`,
+  `tests/test_company_data.py::test_an_empty_entity_in_a_register_is_refused_once_without_a_line`
+- A register that the patterns do not see in TOML (quoted table names, inline arrays, a TOML escape in a name,
+  a quote in a name, a multi-line string, an integer entity) is refused, and its one finding has no line. When the
+  patterns see the register, its finding names the line.
+  `tests/test_company_data.py::test_a_toml_register_the_patterns_do_not_see_is_refused_without_a_line`
+- Inside code, a register is found by its patterns, including one held as an escaped string. Its quotes may be written
+  as `\"`, `\'`, `\u0022` or `\u0027`, and its findings name the line of the string. A string that starts with a scale
+  header, or holds an escaped tab in a name, is refused too. Code that only reads registers passes.
+  `tests/test_company_data.py::test_a_register_inside_a_string_in_code_is_refused`,
+  `tests/test_company_data.py::test_a_register_in_code_with_quotes_written_as_unicode_escapes_is_refused`,
+  `tests/test_company_data.py::test_a_register_in_code_whose_string_starts_with_a_scale_header_is_refused`,
+  `tests/test_company_data.py::test_a_register_in_code_with_an_escaped_tab_in_an_entity_is_refused`,
+  `tests/test_company_data.py::test_code_that_only_reads_registers_passes`
+- The companies that name a register's `[scale.<company>]` tables count too, in TOML or in code, with any quoting. A
+  listed company's scale passes.
+  `tests/test_company_data.py::test_the_companies_of_a_register_s_scales_count_too`,
+  `tests/test_company_data.py::test_an_unlisted_company_that_only_a_scale_names_is_refused_with_its_line`,
+  `tests/test_company_data.py::test_a_listed_company_in_a_scale_passes`
+- A scale header with a long run of spaces is checked in linear time, so a file cannot stall the check.
+  `tests/test_company_data.py::test_a_scale_header_with_twenty_thousand_spaces_is_checked_in_linear_time`
 - Approving a file does not approve a register in it; a temporary exception covers one.
   `tests/test_company_data.py::test_an_approved_file_may_still_not_hold_a_register`,
   `tests/test_company_data.py::test_an_exception_covers_a_register`
-- A temporary exception covers every rule for exactly one content (a data file, an audit file or an IBAN file), and
-  every run shows it as a warning with its issue.
+- A temporary exception covers every rule for exactly one content (a data file, an audit file, an IBAN file or a
+  register), and every run shows it as a warning with its issue.
   `tests/test_company_data.py::test_an_exception_passes_with_a_warning_that_names_its_issue`,
-  `tests/test_company_data.py::test_an_exception_does_not_hold_for_other_content`
+  `tests/test_company_data.py::test_an_exception_does_not_hold_for_other_content`,
+  `tests/test_company_data.py::test_an_exception_covers_a_register`
 - A missing or invalid list fails the check.
   `tests/test_company_data.py::test_a_missing_list_is_refused`,
   `tests/test_company_data.py::test_an_invalid_list_is_refused_without_repeating_it`
@@ -105,6 +123,8 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
 - A company's name in ordinary text, in a comment of a register, or in code that is not a register.
 - Images, and what is inside an approved data file or an archive.
 - An IBAN with other separators (dots, hyphens), or split over two lines.
+- A register inside code that writes its table names in quotes, its tables as inline arrays, or a quote inside a
+  company's name; a register in a format other than TOML.
 - A Dutch IBAN in lower case, and IBANs of other countries.
 - Text in UTF-16 without a byte order mark, or in UTF-32. Such a file is read as UTF-8 with replacement characters.
 - Anything before the push: the check runs on the pull request.

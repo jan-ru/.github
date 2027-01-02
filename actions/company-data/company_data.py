@@ -24,15 +24,14 @@ DATA_FILE = re.compile(
 )
 PROLOG = re.compile(r"\s*(?:<\?.*?\?>|<!--.*?-->|<!(?!--)[^\[>]*(?:\[.*?\]\s*)?>)", re.DOTALL)
 AUDIT_ROOT = re.compile(r"\s*<([\w.-]+:)?auditfile[\s/>]", re.IGNORECASE)
-SPACE = r"[^\S\r\n]{0,3}"  # up to three spaces or no-break spaces between the parts of a written IBAN
+SPACE = r"[^\S\r\n]{0,3}"  # up to three spaces, tabs or no-break spaces between the parts of a written IBAN
 IBAN = re.compile(
     rf"NL{SPACE}[0-9]{{2}}{SPACE}(?:[A-Z]{SPACE}){{4}}(?:[0-9]{SPACE}){{9}}[0-9](?![0-9])"
 )
-TABLE = re.compile(
-    r"\[\[\s*(policy|objective|risk|appetite|control|assessment|acceptance|indicator|procedure)\s*\]\]"
-)
-ENTITY = re.compile(r"""\bentity["']?\s*=\s*(?:"([^"]*)"|'([^']*)')""")
-SCALE = re.compile(r"""^\s*\[\s*scale\s*\.\s*["']?([^"'\]]*?)["']?\s*\]""")
+KINDS = ("policy", "objective", "risk", "appetite", "control", "assessment", "acceptance", "indicator", "procedure")
+TABLE = re.compile(rf"\[\[\s*({'|'.join(KINDS)})\s*\]\]")
+ENTITY = re.compile(r"""\bentity["']?\s*=\s*("{3}|'{3}|"|')(.*?)(?:\1|$)""")
+SCALE = re.compile(r"""(?<![\w)\]])\[\s*["']?scale["']?\s*\.\s*(?:"([^"]*)"|'([^']*)'|([A-Za-z0-9_-]+))""")
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
 ISSUE = re.compile(r"[\w.-]+/[\w.-]+#[0-9]+")
@@ -133,11 +132,15 @@ def decode(content: bytes) -> str:
     return content.decode("utf-16" if utf16 else "utf-8-sig", "replace")
 
 
+def unquote(match: re.Match[str]) -> str:
+    return match[1] or ('"' if match[0].endswith("0022") else "'")
+
+
 def lines(text: str) -> Iterator[tuple[int, str]]:
     """Each line with its number. An escaped line break or tab splits the line, which keeps its number."""
     for number, line in enumerate(text.split("\n"), 1):
         for part in re.split(r"(?<!\\)\\+[nrt]", line):
-            yield number, re.sub(r"(?<!\\)\\+([\"'])", r"\1", part)
+            yield number, re.sub(r"(?<!\\)\\+(?:([\"'])|u0022|u0027)", unquote, part)
 
 
 def is_audit_file(text: str) -> bool:
@@ -152,14 +155,46 @@ def is_valid_iban(iban: str) -> bool:
     return int("".join(str(int(c, 36)) for c in iban[4:] + iban[:4])) % 97 == 1
 
 
-def register_lines(numbered: list[tuple[int, str]], companies: set[str]) -> list[int]:
-    """The lines of a company register that name a company that is not on the list; none when it is not a register."""
+def toml_register(text: str) -> tuple[set[str], list[object], list[object]]:
+    """The register tables, entities and scaled companies of a TOML document; none when it is not TOML."""
+    kinds: set[str] = set()
+    entities: list[object] = []
+    scales: list[object] = []
+    try:
+        todo: list[object] = [tomllib.loads(text)]
+    except ValueError:
+        return kinds, entities, scales
+    while todo:
+        item = todo.pop()
+        if isinstance(item, list):
+            todo += item
+        elif isinstance(item, dict):
+            todo += item.values()
+            kinds |= {k for k in KINDS if isinstance(item.get(k), list) and any(isinstance(v, dict) for v in item[k])}
+            if "entity" in item:
+                entities.append(item["entity"])
+            if isinstance(item.get("scale"), dict):
+                scales += item["scale"]
+    return kinds, entities, scales
+
+
+def register_lines(text: str, numbered: list[tuple[int, str]], companies: set[str]) -> list[int | None]:
+    """The lines of a company register that name a company that is not on the list; none when it is not a register.
+
+    A TOML document is judged by its parsed content. The patterns find a register inside code, and the line numbers.
+    When only the parsed content shows an unlisted company, the one finding has no line.
+    """
     kinds = {kind for _, line in numbered for kind in TABLE.findall(line)}
-    named = [(n, a or b) for n, line in numbered for a, b in ENTITY.findall(line)]
-    if len(kinds) < 2 or not named:
-        return []
-    named += [(n, m[1]) for n, line in numbered if (m := SCALE.match(line))]
-    return sorted({n for n, name in named if name not in companies})
+    named = [(n, name) for n, line in numbered for _, name in ENTITY.findall(line) if name]
+    found: list[int | None] = []
+    if len(kinds) >= 2 and named:
+        named += [(n, a or b or c) for n, line in numbered for a, b, c in SCALE.findall(line)]
+        found += sorted({n for n, name in named if name not in companies})
+    kinds, entities, scales = toml_register(text)
+    unlisted = any(not isinstance(name, str) or name not in companies for name in entities + scales)
+    if not found and len(kinds) >= 2 and entities and unlisted:
+        found.append(None)
+    return found
 
 
 def findings(path: str, content: bytes, allowed: Allowed) -> list[tuple[int | None, str]]:
@@ -181,7 +216,7 @@ def findings(path: str, content: bytes, allowed: Allowed) -> list[tuple[int | No
         found += [(n, f"a valid IBAN, {unless}") for n in sorted(ibans)]
     found += [
         (n, "a company register that names a company not in made_up_companies")
-        for n in register_lines(numbered, allowed.companies)
+        for n in register_lines(text, numbered, allowed.companies)
     ]
     return found
 

@@ -351,7 +351,7 @@ def test_a_register_for_made_up_companies_passes(run):
     assert run({"register.toml": REGISTER.format("EXAMPLE")}, MADE_UP).returncode == 0
 
 
-@pytest.mark.parametrize("entity", ["EXAMPLE PLANTED", "example", ""])
+@pytest.mark.parametrize("entity", ["EXAMPLE PLANTED", "example"])
 def test_a_company_passes_only_under_exactly_its_listed_name(run, entity):
     refused(run({"r.toml": REGISTER.format(entity)}, MADE_UP), f"r.toml:3: {RULE}", f"r.toml:7: {RULE}")
 
@@ -390,3 +390,65 @@ def test_an_exception_covers_a_register(run):
     assert result.returncode == 0
     assert "r.toml: a temporary exception, until jan-ru/example#1" in result.stdout
     assert "PLANTED" not in result.stdout
+
+
+def test_an_empty_entity_in_a_register_is_refused_once_without_a_line(run):
+    refused(run({"r.toml": REGISTER.format("")}, MADE_UP), f"r.toml: {RULE}")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[["policy"]]\nentity = "PLANTED"\n\n[["risk"]]\nentity = "PLANTED"\n',
+        'policy = [{entity = "PLANTED"}]\nrisk = [{entity = "PLANTED"}]\n',
+        'policy = [{entity = "PLANTED\\tBV"}]\nrisk = [{entity = "PLANTED\\tBV"}]\n',
+        'policy = [{entity = "EXAMPLE\\"PLANTED"}]\nrisk = [{entity = "EXAMPLE\\"PLANTED"}]\n',
+        'policy = [{entity = """PLANTED"""}]\nrisk = [{entity = """PLANTED"""}]\n',
+        "policy = [{entity = 1}]\nrisk = [{entity = 1}]\n",
+    ],
+    ids=["quoted-tables", "inline-arrays", "escaped-tab", "escaped-quote", "multi-line-string", "integer"],
+)
+def test_a_toml_register_the_patterns_do_not_see_is_refused_without_a_line(run, text):
+    refused(run({"r.toml": text}, MADE_UP), f"r.toml: {RULE}", never=("PLANTED",))
+
+
+@pytest.mark.parametrize(
+    "header",
+    ['[scale."Planted\'Up BV"]', '[scale."PLANTED".impact]', '["scale".PLANTED]'],
+)
+def test_an_unlisted_company_that_only_a_scale_names_is_refused_with_its_line(run, header):
+    text = REGISTER.format("EXAMPLE") + "\n" + header + '\n1 = "low"\n'
+    refused(run({"r.toml": text}, MADE_UP), f"r.toml:9: {RULE}", never=("PLANTED", "Planted"))
+
+
+def test_a_listed_company_in_a_scale_passes(run):
+    text = REGISTER.format("EXAMPLE") + '\n[scale.EXAMPLE.impact]\n1 = "low"\n'
+    assert run({"r.toml": text}, MADE_UP).returncode == 0
+
+
+def test_a_register_in_code_with_quotes_written_as_unicode_escapes_is_refused(run):
+    escaped = REGISTER.format("PLANTED").replace('"', "\\u0022").replace("\n", "\\n")
+    result = run({"a.ts": f'// made by a script\nexport const R = "{escaped}"\n'}, MADE_UP)
+    refused(result, f"a.ts:2: {RULE}", never=("PLANTED",))
+
+
+def test_a_register_in_code_whose_string_starts_with_a_scale_header_is_refused(run):
+    text = 'x = "[scale.PLANTED]\\n[[policy]]\\nentity = \\"EXAMPLE\\"\\n[[risk]]\\nentity = \\"EXAMPLE\\"\\n"\n'
+    refused(run({"a.ts": text}, MADE_UP), f"a.ts:1: {RULE}", never=("PLANTED",))
+
+
+def test_a_register_in_code_with_an_escaped_tab_in_an_entity_is_refused(run):
+    entity = '\\"PLANTED\\\\tBV\\"'
+    text = f'// made by a script\nexport const R = "[[policy]]\\nentity = {entity}\\n[[risk]]\\nentity = {entity}\\n"\n'
+    refused(run({"a.ts": text}, MADE_UP), f"a.ts:2: {RULE}", never=("PLANTED",))
+
+
+def test_code_that_only_reads_registers_passes(run):
+    text = '"""Reads a register such as:\n\n[[policy]]\n[[risk]]\nentity = ""\n"""\nrows[scale.entity]\n'
+    assert run({"reader.py": text}, MADE_UP).returncode == 0
+
+
+def test_a_scale_header_with_twenty_thousand_spaces_is_checked_in_linear_time(run):
+    text = '[[policy]]\nentity = "EXAMPLE"\n\n[[risk]]\nentity = "EXAMPLE"\n\n[scale.' + " " * 20_000 + "\n"
+    assert run({"r.toml": text}, MADE_UP, timeout=20).returncode == 0
+
