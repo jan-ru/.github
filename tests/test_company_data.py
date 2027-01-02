@@ -547,8 +547,8 @@ def test_the_closing_text_says_where_the_data_goes_and_how_made_up_data_is_liste
     assert result.stdout.splitlines()[-3:] == [
         "Company data does not belong in a repository: keep it in the data folder.",
         "If it was already pushed, that is an incident: tell the owner, and do not repeat the content.",
-        "Made-up data can be listed in .company-data.toml: a company by its name, a file with a reason and the SHA-256 that "
-        "`git show :<path> | shasum -a 256` gives.",
+        "Made-up data can be listed in .company-data.toml: a company by its name, a file with a reason and the "
+        "SHA-256 that `git show :<path> | shasum -a 256` gives.",
     ]
 
 
