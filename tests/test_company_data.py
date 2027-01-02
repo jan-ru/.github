@@ -5,6 +5,8 @@ that no valid one stands in this file. Each refusal is also checked for what it 
 """
 
 import hashlib
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -145,12 +147,14 @@ WRITTEN = {
     "before EUR": lambda p: f"{p}EUR\n",
     "groups of four with no-break spaces": lambda p: groups(p, "\u00a0") + "\n",
     "groups of four with two spaces": lambda p: groups(p, "  ") + "\n",
+    "groups of four with three spaces": lambda p: groups(p, "   ") + "\n",
+    "groups of four with a tab": lambda p: groups(p, "\t") + "\n",
     "a space after NL": lambda p: "NL " + p[2:] + "\n",
 }
 
 
 @pytest.mark.parametrize("form", list(WRITTEN))
-def test_a_written_iban_in_any_form_is_refused(run, form):
+def test_an_iban_with_up_to_three_spaces_tabs_or_no_break_spaces_is_refused(run, form):
     planted = iban()
     text = WRITTEN[form](planted)
     refused(run({"a.md": text}), "a.md:1: a valid IBAN, not on the list", never=(planted, text.strip()))
@@ -197,7 +201,7 @@ def test_an_exception_does_not_hold_for_other_content(run):
 
 def test_a_listed_audit_file_with_other_content_is_refused(run):
     result = run({"notes.txt": AUDIT.replace("Planted", "Other")}, EMPTY + approved("notes.txt", AUDIT))
-    refused(result, "notes.txt: an audit file (XAF), not the content that is on the list", never=("Planted",))
+    refused(result, "notes.txt: an audit file (XAF), not the content that is on the list", never=("Other",))
 
 
 def test_a_listed_iban_file_with_other_content_is_refused(run):
@@ -283,6 +287,10 @@ def test_a_backslash_run_does_not_make_the_check_quadratic(run):
     assert run(files, timeout=20).returncode == 0
 
 
+def test_a_run_of_unclosed_comment_openings_is_checked_in_linear_time(run):
+    assert run({"a.txt": "<!-- >" * 50_000}, timeout=20).returncode == 0
+
+
 def test_a_subfolder_is_refused_as_the_root(tmp_path):
     repo = tmp_path / "repo"
     (repo / "sub").mkdir(parents=True)
@@ -315,3 +323,14 @@ def test_a_tracked_file_that_git_cannot_read_in_full_is_refused(tmp_path):
     loose.write_bytes(data[: len(data) // 2])
     result = subprocess.run([sys.executable, "-I", str(SCRIPT), str(repo)], capture_output=True, text=True)
     refused(result, "git could not read a tracked file", never=(planted,))
+
+
+def test_a_git_that_fails_after_it_read_a_file_is_refused(tmp_path, run, monkeypatch):
+    real = shutil.which("git")
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    script = stub / "git"
+    script.write_text(f'#!/bin/sh\n"{real}" "$@" || exit $?\ncase " $* " in *" cat-file "*) exit 1 ;; esac\n')
+    script.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{stub}{os.pathsep}{os.environ['PATH']}")
+    refused(run({"a.md": "x\n"}), "git could not read a tracked file")

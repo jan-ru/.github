@@ -22,7 +22,7 @@ DATA_FILE = re.compile(
     r"|tgz|tar|7z|rar|bz2|xz|zst|mt940|sta|xbrl|beancount)$",
     re.IGNORECASE,
 )
-PROLOG = re.compile(r"\s*(?:<\?.*?\?>|<!--.*?-->|<![^\[>]*(?:\[.*?\]\s*)?>)", re.DOTALL)
+PROLOG = re.compile(r"\s*(?:<\?.*?\?>|<!--.*?-->|<!(?!--)[^\[>]*(?:\[.*?\]\s*)?>)", re.DOTALL)
 AUDIT_ROOT = re.compile(r"\s*<([\w.-]+:)?auditfile[\s/>]", re.IGNORECASE)
 SPACE = r"[^\S\r\n]{0,3}"  # up to three spaces or no-break spaces between the parts of a written IBAN
 IBAN = re.compile(
@@ -31,8 +31,6 @@ IBAN = re.compile(
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
 ISSUE = re.compile(r"[\w.-]+/[\w.-]+#[0-9]+")
-
-
 UNREADABLE = "git could not read a tracked file"
 
 

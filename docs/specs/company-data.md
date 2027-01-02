@@ -49,9 +49,9 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
   `tests/test_company_data.py::test_an_audit_file_passes_when_it_is_on_the_list`,
   `tests/test_company_data.py::test_a_listed_audit_file_with_other_content_is_refused`,
   `tests/test_company_data.py::test_source_that_mentions_the_audit_file_tag_passes`
-- A valid Dutch IBAN in any written form (spaces, no-break spaces, after an escaped line break or tab, attached to
-  a word) passes only when its file is on the list. One digit more is not an IBAN.
-  `tests/test_company_data.py::test_a_written_iban_in_any_form_is_refused`,
+- A valid Dutch IBAN, with up to three spaces, no-break spaces or tabs between its characters, after an escaped line
+  break or tab, or attached to a word, passes only when its file is on the list. One digit more is not an IBAN.
+  `tests/test_company_data.py::test_an_iban_with_up_to_three_spaces_tabs_or_no_break_spaces_is_refused`,
   `tests/test_company_data.py::test_an_iban_with_one_digit_more_passes`,
   `tests/test_company_data.py::test_a_valid_iban_is_refused_with_its_line`,
   `tests/test_company_data.py::test_a_valid_iban_after_an_escaped_line_break_is_refused`,
@@ -69,7 +69,8 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
   `tests/test_company_data.py::test_what_git_has_staged_is_read_and_not_the_working_tree`
 - A tracked file that git cannot read in full (a truncated object, or git that fails while it reads) fails the check,
   and the check does not pass a part of a file.
-  `tests/test_company_data.py::test_a_tracked_file_that_git_cannot_read_in_full_is_refused`
+  `tests/test_company_data.py::test_a_tracked_file_that_git_cannot_read_in_full_is_refused`,
+  `tests/test_company_data.py::test_a_git_that_fails_after_it_read_a_file_is_refused`
 - The folder to check must be the top of a repository. A subfolder is refused, because the files above it
   would go unchecked.
   `tests/test_company_data.py::test_a_subfolder_is_refused_as_the_root`
@@ -89,6 +90,7 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
 
 - A company's name in ordinary text, in a comment of a register, or in code that is not a register.
 - Images, and what is inside an approved data file or an archive.
+- An IBAN with other separators (dots, hyphens), or split over two lines.
 - A Dutch IBAN in lower case, and IBANs of other countries.
 - Text in UTF-16 without a byte order mark, or in UTF-32. Such a file is read as UTF-8 with replacement characters.
 - Anything before the push: the check runs on the pull request.
