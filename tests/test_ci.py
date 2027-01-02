@@ -124,6 +124,7 @@ def test_dependabot_updates_the_actions_and_the_test_requirements_weekly():
     config = yaml.safe_load((ROOT / ".github" / "dependabot.yml").read_text())
     assert {(u["package-ecosystem"], u["directory"], u["schedule"]["interval"]) for u in config["updates"]} == {
         ("github-actions", "/", "weekly"),
+        ("github-actions", "/actions/company-data", "weekly"),
         ("pip", "/tests", "weekly"),
     }
     assert (ROOT / "tests" / "requirements.txt").is_file()

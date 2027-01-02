@@ -6,6 +6,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # `/` covers the workflows only, not the action that an action of ours uses
+  - package-ecosystem: github-actions
+    directory: /actions/company-data
+    schedule:
+      interval: weekly
   - package-ecosystem: pip
     directory: /tests
     schedule:

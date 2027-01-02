@@ -62,7 +62,8 @@ ADR-0050 to ADR-0052). It may read this repository, and uses no secret.
 
 ## `dependabot.yml`
 
-Weekly: `github-actions` at `/`, and `pip` at `/tests`. Callers move their own pins to this repository.
+Weekly: `github-actions` at `/` and at `/actions/company-data` (the action that it uses), and `pip` at
+`/tests`. Callers move their own pins to this repository.
 
 ## Behaviour
 
@@ -100,7 +101,8 @@ the tests that prove it.
 - The daily report comes from control-tower's shared workflow, pinned to a commit, daily and by hand, which may only read
   and ask for a signed token.
   `tests/test_ci.py::test_the_daily_report_is_control_tower_s_shared_workflow_which_may_only_read`
-- Dependabot proposes weekly updates of the pinned actions and of the test requirements.
+- Dependabot proposes weekly updates of the pinned actions, of the action that `actions/company-data` uses and of the
+  test requirements.
   `tests/test_ci.py::test_dependabot_updates_the_actions_and_the_test_requirements_weekly`
 
 ## Known gaps (as found on 2026-12-09)

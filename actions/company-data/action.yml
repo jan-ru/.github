@@ -1,0 +1,31 @@
+# Refuses company data in the checked-out repository (ADR-0003; docs/specs/company-data.md):
+#
+#     - uses: actions/checkout@<sha> # the repository to check, as the job already does
+#     - uses: jan-ru/.github/actions/company-data@<sha> # <tag>
+#
+# The repository lists what may stay in .company-data.toml. Pin by commit; Dependabot moves the pin.
+name: Company data
+description: >-
+  Refuses company data (exports, audit files, registers, bank accounts) in a repository's tracked files (ADR-0003).
+inputs:
+  path:
+    description: "The repository to check: the top of its checkout, relative to the workspace."
+    default: "."
+runs:
+  using: composite
+  steps:
+    - name: Python
+      id: python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.14"
+        # the steps after this one keep the Python that the caller's job set up
+        update-environment: false
+    - name: Check
+      id: check
+      shell: bash
+      env:
+        PYTHON: ${{ steps.python.outputs.python-path }}
+        ROOT: ${{ inputs.path }}
+      # -I: nothing in the checked repository is imported
+      run: '"$PYTHON" -I "$GITHUB_ACTION_PATH/company_data.py" "$ROOT"'
