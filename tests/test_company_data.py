@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "actions" / "company-data" / "company_data.py"
@@ -505,3 +506,25 @@ def test_code_that_reads_a_register_for_a_listed_company_passes(run):
 def test_a_file_nested_too_deeply_is_refused_and_the_other_files_are_checked(run):
     result = run({"a.txt": "x = " + "[" * 100_000, "b.csv": "x\n"}, MADE_UP)
     refused(result, "a.txt: nested too deeply to check", "b.csv: a data file, not on the list")
+
+
+ACTION = SCRIPT.parent / "action.yml"
+
+
+def test_the_action_runs_the_script_on_the_path_input_with_its_own_python(tmp_path):
+    """The step as written in action.yml, in a repository that holds a module named like one the script imports."""
+    repo = tmp_path / "checked"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    (repo / LIST).write_text(EMPTY)
+    (repo / "tomllib.py").write_text("raise SystemExit('the repository was imported')\n")
+    (repo / "a.csv").write_text("x\n")
+    git(repo, "add", "-A")
+    action = yaml.safe_load(ACTION.read_text())
+    python, step = action["runs"]["steps"]
+    assert python["with"] == {"python-version": "3.14", "update-environment": False}
+    assert step["env"] == {"PYTHON": "${{ steps.python.outputs.python-path }}", "ROOT": "${{ inputs.path }}"}
+    assert action["inputs"]["path"]["default"] == "."
+    env = {**os.environ, "PYTHON": sys.executable, "ROOT": "checked", "GITHUB_ACTION_PATH": str(ACTION.parent)}
+    result = subprocess.run(["bash", "-c", step["run"]], cwd=tmp_path, env=env, capture_output=True, text=True)
+    refused(result, "a.csv: a data file, not on the list")

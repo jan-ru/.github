@@ -3,7 +3,8 @@
 - **Date:** 2027-01-02
 - **Status:** implemented and tested here; no repository calls it yet
 - **Decision record:** [ADR-0003](../adr/0003-a-shared-check-refuses-company-data.md)
-- **Code:** [`actions/company-data/company_data.py`](../../actions/company-data/company_data.py); tests in
+- **Code:** [`actions/company-data/company_data.py`](../../actions/company-data/company_data.py),
+  [`action.yml`](../../actions/company-data/action.yml); tests in
   [`tests/test_company_data.py`](../../tests/test_company_data.py)
 - **Related:** [security actions](security-actions.md), which finds secrets
 
@@ -128,6 +129,9 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
   `tests/test_company_data.py::test_an_invalid_list_is_refused_without_repeating_it`,
   `tests/test_company_data.py::test_an_unexpected_error_is_refused_without_its_text`,
   `tests/test_company_data.py::test_a_path_cannot_write_a_workflow_command_of_its_own`
+- The action runs the script on its `path` input (default: the workspace) with a Python 3.14 of its own. The caller's
+  later steps keep theirs, and nothing in the checked repository is imported.
+  `tests/test_company_data.py::test_the_action_runs_the_script_on_the_path_input_with_its_own_python`
 
 ## Not covered
 
