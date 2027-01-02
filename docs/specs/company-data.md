@@ -71,13 +71,12 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
 - The patterns apply to TOML files too, comments included, so a commented-out table header or `entity = "…"` counts.
   `tests/test_company_data.py::test_a_commented_out_entry_in_a_toml_register_is_refused_with_its_line`
 - A register that the patterns do not see in TOML (quoted table names, inline arrays, a TOML escape in a name,
-  a quote in a name, a triple-quoted string, an integer entity) is refused, and its one finding has no line. When the
-  patterns see the register, its finding names the line.
+  a quote in a name, a triple-quoted string, an integer or empty entity) is refused, and its one finding has no line.
   `tests/test_company_data.py::test_a_toml_register_the_patterns_do_not_see_is_refused_without_a_line`
 - Inside code, a register is found by its patterns, including one held as an escaped string. Its quotes may be written
   as `\"`, `\'`, `\u0022` or `\u0027`, and its findings name the line of the string. A string that starts with a scale
-  header is refused too. Code passes when every name in quotes after `entity =` ends on its line and is listed or
-  empty, and it names no unlisted scale; so does code that writes a name with `json.dumps`.
+  header is refused too. Code that reads registers, or holds one for listed companies, passes when it has no quote
+  directly after `entity =` or `[scale.` but those around a listed or an empty name.
   `tests/test_company_data.py::test_a_register_inside_a_string_in_code_is_refused`,
   `tests/test_company_data.py::test_a_register_in_code_with_quotes_written_as_unicode_escapes_is_refused`,
   `tests/test_company_data.py::test_a_register_in_code_with_single_quotes_written_as_escapes_is_refused`,
@@ -87,12 +86,13 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
 - In a register, in code or in a TOML file, a name that does not end on its line (an escaped tab or line break inside
   it, an opening `'''` or `"""`, or a quoted scale name split the same way) is refused with the line, and the message
   says to write it on one line; a line that also names an unlisted company gives only that finding. A TOML file's
-  `entity = """` with its name on the next line is one. So is code in which the quotes after `entity =` do not close on
-  the line, also when it only reads or writes registers; the workaround is `json.dumps`.
+  `entity = """` with its name on the next line is one. A quote directly after `entity =` counts as an opening quote,
+  also when it closes the code's own string. So code that only reads or writes registers can be refused. The form
+  `f'entity = {json.dumps(name)}'` passes; `'entity = ' + json.dumps(name)` does not.
   `tests/test_company_data.py::test_a_name_in_code_that_does_not_end_on_its_line_is_refused_with_its_line`,
   `tests/test_company_data.py::test_a_toml_name_on_the_line_after_the_quotes_is_refused_with_its_line`,
   `tests/test_company_data.py::test_a_register_in_code_with_an_escaped_tab_in_an_entity_is_refused`,
-  `tests/test_company_data.py::test_code_that_looks_for_an_opening_quote_is_refused_with_the_second_rule`,
+  `tests/test_company_data.py::test_code_with_a_quote_directly_after_entity_is_refused_with_the_second_rule`,
   `tests/test_company_data.py::test_a_line_with_an_unlisted_name_and_an_unended_one_gives_only_the_first_rule`,
   `tests/test_company_data.py::test_code_that_writes_a_name_with_json_dumps_passes`
 - A file nested too deeply for the TOML parser is refused, without a line; the other files are still checked.

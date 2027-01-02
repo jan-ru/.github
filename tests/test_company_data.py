@@ -525,9 +525,9 @@ def test_code_that_writes_a_name_with_json_dumps_passes(run):
     assert run({"writer.py": text}, MADE_UP).returncode == 0
 
 
-def test_code_that_looks_for_an_opening_quote_is_refused_with_the_second_rule(run):
-    text = '# [[policy]] and [[risk]]\nif line.startswith(\'entity = "\'):\n    pass\n'
-    refused(run({"reader.py": text}, MADE_UP), f"reader.py:2: {UNENDED}")
+@pytest.mark.parametrize("line", ["if line.startswith('entity = \"'):", "row = 'entity = ' + json.dumps(name)"])
+def test_code_with_a_quote_directly_after_entity_is_refused_with_the_second_rule(run, line):
+    refused(run({"a.py": f"# [[policy]] and [[risk]]\n{line}\n"}, MADE_UP), f"a.py:2: {UNENDED}")
 
 
 @pytest.mark.parametrize(
@@ -547,7 +547,7 @@ def test_the_closing_text_says_where_the_data_goes_and_how_made_up_data_is_liste
     assert result.stdout.splitlines()[-3:] == [
         "Company data does not belong in a repository: keep it in the data folder.",
         "If it was already pushed, that is an incident: tell the owner, and do not repeat the content.",
-        "Made-up data can be listed in .company-data.toml, with a reason and the SHA-256 that "
+        "Made-up data can be listed in .company-data.toml: a company by its name, a file with a reason and the SHA-256 that "
         "`git show :<path> | shasum -a 256` gives.",
     ]
 

@@ -265,7 +265,7 @@ def check(root: str) -> int:
         print("Company data does not belong in a repository: keep it in the data folder.")
         print("If it was already pushed, that is an incident: tell the owner, and do not repeat the content.")
         print(
-            f"Made-up data can be listed in {LIST}, with a reason and the SHA-256 that "
+            f"Made-up data can be listed in {LIST}: a company by its name, a file with a reason and the SHA-256 that "
             "`git show :<path> | shasum -a 256` gives."
         )
         return 1
