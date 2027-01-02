@@ -452,3 +452,43 @@ def test_a_scale_header_with_twenty_thousand_spaces_is_checked_in_linear_time(ru
     text = '[[policy]]\nentity = "EXAMPLE"\n\n[[risk]]\nentity = "EXAMPLE"\n\n[scale.' + " " * 20_000 + "\n"
     assert run({"r.toml": text}, MADE_UP, timeout=20).returncode == 0
 
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("a.ts", '// made by a script\nexport const R = "[[policy]]\\nentity = \\"EXAMPLE\\\\tPLANTED\\"\\n'
+                 '[[risk]]\\nentity = \\"EXAMPLE\\"\\n"\n'),
+        ("a.ts", '// made by a script\nexport const R = "[[policy]]\\nentity = \\"EXAMPLE\\\\nPLANTED\\"\\n'
+                 '[[risk]]\\nentity = \\"EXAMPLE\\"\\n"\n'),
+        ("a.ts", '// made by a script\nexport const R = "[[policy]]\\nentity = \\"EXAMPLE\\"\\n'
+                 '[[risk]]\\nentity = \\"EXAMPLE\\"\\n[scale.\\"PLANTED\\\\tBV\\"]\\n"\n'),
+        ("a.py", "[[policy]]\nentity = '''\nEXAMPLE'''\n[[risk]]\nentity = \"EXAMPLE\"\n"),
+    ],
+    ids=["escaped-tab-in-name", "escaped-line-break-in-name", "scale-name-escaped-tab", "triple-quote-next-line"],
+)
+def test_a_name_in_code_that_does_not_end_on_its_line_is_refused_with_its_line(run, name, text):
+    refused(run({name: text}, MADE_UP), f"{name}:2: {RULE}", never=("PLANTED", "BV"))
+
+
+@pytest.mark.parametrize("escape", ["\\'", "\\u0027"], ids=["backslash-quote", "unicode-escape"])
+def test_a_register_in_code_with_single_quotes_written_as_escapes_is_refused(run, escape):
+    escaped = REGISTER.format("PLANTED").replace('"', escape).replace("\n", "\\n")
+    result = run({"a.ts": f'// made by a script\nexport const R = "{escaped}"\n'}, MADE_UP)
+    refused(result, f"a.ts:2: {RULE}", never=("PLANTED",))
+
+
+def test_a_scale_key_inside_a_risk_is_not_a_company_scale(run):
+    text = '[[policy]]\nentity = "EXAMPLE"\n\n[[risk]]\nid = "r"\nentity = "EXAMPLE"\nscale = {min = 1, max = 5}\n'
+    assert run({"r.toml": text}, MADE_UP).returncode == 0
+
+
+def test_code_that_reads_a_register_for_a_listed_company_passes(run):
+    text = '"""Reads a register such as:\n\n[[policy]]\n[[risk]]\nentity = "EXAMPLE"\n"""\n'
+    text += "rows[scale.entity]\nd = [scale.domain]\n"
+    assert run({"reader.py": text}, MADE_UP).returncode == 0
+
+
+def test_a_file_nested_too_deeply_is_refused_and_the_other_files_are_checked(run):
+    result = run({"a.txt": "x = " + "[" * 100_000, "b.csv": "x\n"}, MADE_UP)
+    refused(result, "a.txt: nested too deeply to check", "b.csv: a data file, not on the list")

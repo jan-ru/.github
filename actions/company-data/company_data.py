@@ -30,8 +30,8 @@ IBAN = re.compile(
 )
 KINDS = ("policy", "objective", "risk", "appetite", "control", "assessment", "acceptance", "indicator", "procedure")
 TABLE = re.compile(rf"\[\[\s*({'|'.join(KINDS)})\s*\]\]")
-ENTITY = re.compile(r"""\bentity["']?\s*=\s*("{3}|'{3}|"|')(.*?)(?:\1|$)""")
-SCALE = re.compile(r"""(?<![\w)\]])\[\s*["']?scale["']?\s*\.\s*(?:"([^"]*)"|'([^']*)'|([A-Za-z0-9_-]+))""")
+ENTITY = re.compile(r"""\bentity["']?\s*=\s*("{3}|'{3}|"|')(.*?)(\1|$)""")
+SCALE = re.compile(r"""(?:^|["'`])\s*\[\s*["']?scale["']?\s*\.\s*(?:(["'])(.*?)(\1|$)|([A-Za-z0-9_-]+))""")
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
 ISSUE = re.compile(r"[\w.-]+/[\w.-]+#[0-9]+")
@@ -161,9 +161,12 @@ def toml_register(text: str) -> tuple[set[str], list[object], list[object]]:
     entities: list[object] = []
     scales: list[object] = []
     try:
-        todo: list[object] = [tomllib.loads(text)]
+        doc = tomllib.loads(text)
     except ValueError:
         return kinds, entities, scales
+    if isinstance(doc.get("scale"), dict):
+        scales = list(doc["scale"])
+    todo: list[object] = [doc]
     while todo:
         item = todo.pop()
         if isinstance(item, list):
@@ -173,9 +176,14 @@ def toml_register(text: str) -> tuple[set[str], list[object], list[object]]:
             kinds |= {k for k in KINDS if isinstance(item.get(k), list) and any(isinstance(v, dict) for v in item[k])}
             if "entity" in item:
                 entities.append(item["entity"])
-            if isinstance(item.get("scale"), dict):
-                scales += item["scale"]
     return kinds, entities, scales
+
+
+def named_in(line: str) -> tuple[list[str | None], list[str | None]]:
+    """The entities and the companies with a scale that a line names; None for a name that does not end on the line."""
+    entities = [name if end else None for _, name, end in ENTITY.findall(line) if name or not end]
+    scales = [bare or (name if end else None) for _, name, end, bare in SCALE.findall(line)]
+    return entities, scales
 
 
 def register_lines(text: str, numbered: list[tuple[int, str]], companies: set[str]) -> list[int | None]:
@@ -185,11 +193,11 @@ def register_lines(text: str, numbered: list[tuple[int, str]], companies: set[st
     When only the parsed content shows an unlisted company, the one finding has no line.
     """
     kinds = {kind for _, line in numbered for kind in TABLE.findall(line)}
-    named = [(n, name) for n, line in numbered for _, name in ENTITY.findall(line) if name]
+    named = [(n, *named_in(line)) for n, line in numbered]
     found: list[int | None] = []
-    if len(kinds) >= 2 and named:
-        named += [(n, a or b or c) for n, line in numbered for a, b, c in SCALE.findall(line)]
-        found += sorted({n for n, name in named if name not in companies})
+    if len(kinds) >= 2 and any(entities for _, entities, _ in named):
+        found += [n for n, entities, scales in named if not companies.issuperset(entities + scales)]
+        found = sorted(set(found))
     kinds, entities, scales = toml_register(text)
     unlisted = any(not isinstance(name, str) or name not in companies for name in entities + scales)
     if not found and len(kinds) >= 2 and entities and unlisted:
@@ -214,10 +222,13 @@ def findings(path: str, content: bytes, allowed: Allowed) -> list[tuple[int | No
             found.append((None, f"an audit file (XAF), {unless}"))
         ibans = {n for n, line in numbered for i in IBAN.findall(line) if is_valid_iban(re.sub(r"\s", "", i))}
         found += [(n, f"a valid IBAN, {unless}") for n in sorted(ibans)]
-    found += [
-        (n, "a company register that names a company not in made_up_companies")
-        for n in register_lines(text, numbered, allowed.companies)
-    ]
+    try:
+        found += [
+            (n, "a company register that names a company not in made_up_companies")
+            for n in register_lines(text, numbered, allowed.companies)
+        ]
+    except RecursionError:
+        found.append((None, "nested too deeply to check"))
     return found
 
 

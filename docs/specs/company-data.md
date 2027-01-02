@@ -60,8 +60,9 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
   `tests/test_company_data.py::test_a_listed_iban_file_with_other_content_is_refused`
 - A company register passes only when every company in it is in `made_up_companies`, by exactly that name. A TOML
   document is judged by its parsed content: a register has at least two kinds of its tables (policy, objective, risk,
-  appetite, control, assessment, acceptance, indicator, procedure), and its `entity` values and `[scale.<company>]`
-  names are checked. Under any name, a file with only one kind of table, or no entity, is not a register.
+  appetite, control, assessment, acceptance, indicator, procedure), and its `entity` values and its top-level
+  `[scale.<company>]` names are checked. Under any name, a file with only one kind of table, or no entity, is not a
+  register.
   `tests/test_company_data.py::test_a_register_for_an_unlisted_company_is_refused_under_any_name`,
   `tests/test_company_data.py::test_a_register_for_made_up_companies_passes`,
   `tests/test_company_data.py::test_a_company_passes_only_under_exactly_its_listed_name`,
@@ -73,14 +74,22 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
   `tests/test_company_data.py::test_a_toml_register_the_patterns_do_not_see_is_refused_without_a_line`
 - Inside code, a register is found by its patterns, including one held as an escaped string. Its quotes may be written
   as `\"`, `\'`, `\u0022` or `\u0027`, and its findings name the line of the string. A string that starts with a scale
-  header, or holds an escaped tab in a name, is refused too. Code that only reads registers passes.
+  header is refused too. Code that only reads registers passes.
   `tests/test_company_data.py::test_a_register_inside_a_string_in_code_is_refused`,
   `tests/test_company_data.py::test_a_register_in_code_with_quotes_written_as_unicode_escapes_is_refused`,
+  `tests/test_company_data.py::test_a_register_in_code_with_single_quotes_written_as_escapes_is_refused`,
   `tests/test_company_data.py::test_a_register_in_code_whose_string_starts_with_a_scale_header_is_refused`,
-  `tests/test_company_data.py::test_a_register_in_code_with_an_escaped_tab_in_an_entity_is_refused`,
-  `tests/test_company_data.py::test_code_that_only_reads_registers_passes`
-- The companies that name a register's `[scale.<company>]` tables count too, in TOML or in code, with any quoting. A
-  listed company's scale passes.
+  `tests/test_company_data.py::test_code_that_reads_a_register_for_a_listed_company_passes`
+- In a register in code, a name that does not end on its line (an escaped tab or line break inside it, an opening
+  `'''`, or a scale name split the same way) is refused with the line.
+  `tests/test_company_data.py::test_a_name_in_code_that_does_not_end_on_its_line_is_refused_with_its_line`,
+  `tests/test_company_data.py::test_a_register_in_code_with_an_escaped_tab_in_an_entity_is_refused`
+- A file nested too deeply for the TOML parser is refused, without a line; the other files are still checked.
+  `tests/test_company_data.py::test_a_file_nested_too_deeply_is_refused_and_the_other_files_are_checked`
+- A `scale` key inside a table of a TOML register (such as a risk's `scale = {...}`) is not a company scale.
+  `tests/test_company_data.py::test_a_scale_key_inside_a_risk_is_not_a_company_scale`
+- The companies that name a register's top-level `[scale.<company>]` tables count too: in TOML at the document's top
+  level, in code with any quoting. A listed company's scale passes.
   `tests/test_company_data.py::test_the_companies_of_a_register_s_scales_count_too`,
   `tests/test_company_data.py::test_an_unlisted_company_that_only_a_scale_names_is_refused_with_its_line`,
   `tests/test_company_data.py::test_a_listed_company_in_a_scale_passes`
@@ -123,6 +132,7 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
 - A company's name in ordinary text, in a comment of a register, or in code that is not a register.
 - Images, and what is inside an approved data file or an archive.
 - An IBAN with other separators (dots, hyphens), or split over two lines.
+- A scale that is not at a document's top level.
 - A register inside code that writes its table names in quotes, its tables as inline arrays, or a quote inside a
   company's name; a register in a format other than TOML.
 - A Dutch IBAN in lower case, and IBANs of other countries.
