@@ -18,15 +18,22 @@ from dataclasses import dataclass, field
 LIST = ".company-data.toml"
 
 DATA_FILE = re.compile(
-    r"\.(xaf|xlsx?|xlsm|xlsb|ods|csv|tsv|pdf|docx?|duckdb|sqlite3?|db|parquet|mdb|accdb|zip|gz|tgz|tar|7z|mt940|sta"
-    r"|xbrl|beancount)$",
+    r"\.(xaf|xlsx?|xltx|xltm|xlsm|xlsb|ods|csv|tsv|pdf|docx?|ppt|pptx|duckdb|sqlite3?|db|parquet|mdb|accdb|zip|gz"
+    r"|tgz|tar|7z|rar|bz2|xz|zst|mt940|sta|xbrl|beancount)$",
     re.IGNORECASE,
 )
-AUDIT_ROOT = re.compile(r"<(\w+:)?auditfile[\s/>]", re.IGNORECASE)
-IBAN = re.compile(r"\bNL[0-9]{2} ?[A-Z]{4}(?: ?[0-9]){10}\b")
+PROLOG = re.compile(r"\s*(?:<\?.*?\?>|<!--.*?-->|<![^\[>]*(?:\[.*?\]\s*)?>)", re.DOTALL)
+AUDIT_ROOT = re.compile(r"\s*<([\w.-]+:)?auditfile[\s/>]", re.IGNORECASE)
+SPACE = r"[^\S\r\n]{0,3}"  # up to three spaces or no-break spaces between the parts of a written IBAN
+IBAN = re.compile(
+    rf"NL{SPACE}[0-9]{{2}}{SPACE}(?:[A-Z]{SPACE}){{4}}(?:[0-9]{SPACE}){{9}}[0-9](?![0-9])"
+)
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
 ISSUE = re.compile(r"[\w.-]+/[\w.-]+#[0-9]+")
+
+
+UNREADABLE = "git could not read a tracked file"
 
 
 class Refused(Exception):
@@ -82,6 +89,11 @@ def read_list(content: bytes) -> Allowed:
 
 def tracked(root: str) -> Iterator[tuple[str, bytes]]:
     """Every file in git's index with its content; a submodule has none."""
+    prefix = subprocess.run(["git", "-C", root, "rev-parse", "--show-prefix"], capture_output=True, text=True)
+    if prefix.returncode != 0:
+        raise Refused("git could not list the tracked files")
+    if prefix.stdout.strip():
+        raise Refused("the folder to check is not the top of a git repository")
     listed = subprocess.run(["git", "-C", root, "ls-files", "-s", "-z"], capture_output=True)
     if listed.returncode != 0:
         raise Refused("git could not list the tracked files")
@@ -102,10 +114,15 @@ def tracked(root: str) -> Iterator[tuple[str, bytes]]:
             git.stdin.flush()
             header = git.stdout.readline().split()
             if len(header) != 3:
-                raise Refused("git could not read a tracked file")
-            content = git.stdout.read(int(header[2]))
-            git.stdout.read(1)
+                raise Refused(UNREADABLE)
+            size = int(header[2])
+            content = git.stdout.read(size)
+            if len(content) != size or git.stdout.read(1) != b"\n":
+                raise Refused(UNREADABLE)
             yield os.fsdecode(path), content
+        git.stdin.close()
+        if git.wait() != 0:
+            raise Refused(UNREADABLE)
 
 
 def decode(content: bytes) -> str:
@@ -114,20 +131,18 @@ def decode(content: bytes) -> str:
 
 
 def lines(text: str) -> Iterator[tuple[int, str]]:
-    """Each line with its number. An escaped line break inside a string splits the line, which keeps its number."""
+    """Each line with its number. An escaped line break or tab splits the line, which keeps its number."""
     for number, line in enumerate(text.split("\n"), 1):
-        for part in re.split(r"\\+[nr]", line):
-            yield number, re.sub(r"\\+([\"'])", r"\1", part)
+        for part in re.split(r"(?<!\\)\\+[nrt]", line):
+            yield number, re.sub(r"(?<!\\)\\+([\"'])", r"\1", part)
 
 
 def is_audit_file(text: str) -> bool:
     """Is the root element an audit file's? Source that only mentions the tag is not one."""
-    rest = text.lstrip()
-    while True:
-        end = next((e for s, e in (("<?", "?>"), ("<!--", "-->"), ("<!", ">")) if rest.startswith(s)), None)
-        if end is None:
-            return AUDIT_ROOT.match(rest) is not None
-        rest = rest.partition(end)[2].lstrip()
+    pos = 0
+    while prolog := PROLOG.match(text, pos):
+        pos = prolog.end()
+    return AUDIT_ROOT.match(text, pos) is not None
 
 
 def is_valid_iban(iban: str) -> bool:
@@ -149,7 +164,7 @@ def findings(path: str, content: bytes, allowed: Allowed) -> list[tuple[int | No
             found.append((None, f"a data file, {unless}"))
         if is_audit_file(text):
             found.append((None, f"an audit file (XAF), {unless}"))
-        ibans = {n for n, line in numbered for i in IBAN.findall(line) if is_valid_iban(i.replace(" ", ""))}
+        ibans = {n for n, line in numbered for i in IBAN.findall(line) if is_valid_iban(re.sub(r"\s", "", i))}
         found += [(n, f"a valid IBAN, {unless}") for n in sorted(ibans)]
     return found
 

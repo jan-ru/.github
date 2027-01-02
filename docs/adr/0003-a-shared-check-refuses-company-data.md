@@ -12,19 +12,19 @@ decision-makers: Jan-Ru Muller (sole maintainer)
 ## Context
 
 jan-ru/control-tower's ADR-0029 decides that company data lives in a data store per company, never in a repository.
-Nothing enforces it in most repositories. gitleaks finds secrets, and an export, an audit file or a company's register is
-not a secret to it. One repository has a check of its own, which does not recognise a register.
+Nothing enforces it in most repositories. gitleaks finds secrets, and an export, an audit file or a company's register
+is not a secret to it. One repository has a check of its own, which does not recognise a register.
 
 ## Decision
 
-1. **One composite action, here:** `actions/company-data`, a Python script without dependencies. Callers pin a full commit
-   SHA (ADR-0002 part 2) and run it as a step inside a check they already require, so no ruleset changes.
+1. **One composite action, here:** `actions/company-data`, a Python script without dependencies. Callers pin a full
+   commit SHA (ADR-0002 part 2) and run it as a step inside a check they already require, so no ruleset changes.
 2. **It recognises company data by its form, not by names:** a data file's extension, an audit file's root element, a
    register's structure, an IBAN's check number.
-3. **What may stay is on the repository's own list,** `.company-data.toml`: the made-up companies, and each approved file
-   by its path, the SHA-256 of its content and a reason. A changed file is looked at again. There are no patterns.
-4. **A file that has to go but cannot yet is a temporary exception** that names the issue which ends it. It gives a warning
-   on every run, so that it is not forgotten.
+3. **What may stay is on the repository's own list,** `.company-data.toml`: the made-up companies, and each approved
+   file by its path, the SHA-256 of its content and a reason. A changed file is looked at again. There are no patterns.
+4. **A file that has to go but cannot yet is a temporary exception** that names the issue which ends it. It gives a
+   warning on every run, so that it is not forgotten.
 5. **Approving a file never approves a register in it.** Only made-up companies, or a temporary exception, let one pass.
 6. **The output names the file, the line and the rule, never what was found.** A log can be public.
 7. **When in doubt it fails:** a missing or invalid list, or files that cannot be read.

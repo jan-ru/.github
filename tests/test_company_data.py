@@ -44,7 +44,9 @@ def exception(path: str, content: str | bytes) -> str:
 def run(tmp_path: Path):
     """Put the files in a new repository's index and run the check on it."""
 
-    def _run(files: dict[str, str | bytes], listed: str | None = EMPTY) -> subprocess.CompletedProcess[str]:
+    def _run(
+        files: dict[str, str | bytes], listed: str | None = EMPTY, timeout: float | None = None
+    ) -> subprocess.CompletedProcess[str]:
         repo = tmp_path / "repo"
         repo.mkdir()
         git(repo, "init", "-q")
@@ -54,7 +56,9 @@ def run(tmp_path: Path):
             (repo / name).parent.mkdir(parents=True, exist_ok=True)
             (repo / name).write_bytes(content.encode() if isinstance(content, str) else content)
         git(repo, "add", "-A")
-        return subprocess.run([sys.executable, "-I", str(SCRIPT), str(repo)], capture_output=True, text=True)
+        return subprocess.run(
+            [sys.executable, "-I", str(SCRIPT), str(repo)], capture_output=True, text=True, timeout=timeout
+        )
 
     return _run
 
@@ -74,7 +78,13 @@ def test_a_repository_without_company_data_passes(run):
     assert (result.returncode, result.stdout, result.stderr) == (0, "No company data found in 3 tracked files\n", "")
 
 
-@pytest.mark.parametrize("name", ["a.csv", "b/Book.XLSX", "c.pdf", "d.duckdb", "e.tar.gz", "f.beancount", "g.docx"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "a.csv", "b/Book.XLSX", "c.pdf", "d.duckdb", "e.tar.gz", "f.beancount", "g.docx", "h.rar", "i.pptx",
+        "j.bz2", "k.xz", "l.zst", "m.xltx", "n.xltm", "o.ppt",
+    ],
+)
 def test_a_data_file_that_is_not_on_the_list_is_refused(run, name):
     refused(run({name: "Planted BV\n"}), f"{name}: a data file, not on the list", never=("Planted",))
 
@@ -94,6 +104,19 @@ def test_an_audit_file_is_refused_under_any_name(run, encoding):
     refused(result, "notes.txt: an audit file (XAF), not on the list", never=("Planted",))
 
 
+def test_an_audit_file_behind_a_doctype_with_an_internal_subset_is_refused(run):
+    text = (
+        '<?xml version="1.0"?>\n<!DOCTYPE auditfile [ <!ENTITY a "b"> ]>\n'
+        '<auditfile xmlns="x"><name>Planted BV</name></auditfile>\n'
+    )
+    refused(run({"notes.txt": text}), "notes.txt: an audit file (XAF), not on the list", never=("Planted",))
+
+
+def test_an_audit_file_with_a_prefixed_root_is_refused(run):
+    text = '<x-af:auditfile xmlns:x-af="x"><name>Planted BV</name></x-af:auditfile>\n'
+    refused(run({"notes.txt": text}), "notes.txt: an audit file (XAF), not on the list", never=("Planted",))
+
+
 def test_an_audit_file_passes_when_it_is_on_the_list(run):
     assert run({"notes.txt": AUDIT}, EMPTY + approved("notes.txt", AUDIT)).returncode == 0
 
@@ -110,6 +133,33 @@ def test_a_valid_iban_is_refused_with_its_line(run):
     refused(result, f"a.md:2: {rule}", f"a.md:4: {rule}", never=(planted, spaced))
 
 
+def groups(text: str, separator: str) -> str:
+    return separator.join(text[i : i + 4] for i in range(0, len(text), 4))
+
+
+WRITTEN = {
+    "escaped tab in a string": lambda p: f'x = "a\\t{p}"\n',
+    "after an underscore": lambda p: f"acct_{p}\n",
+    "after the word IBAN": lambda p: f"IBAN{p}\n",
+    "before an underscore": lambda p: f"{p}_x\n",
+    "before EUR": lambda p: f"{p}EUR\n",
+    "groups of four with no-break spaces": lambda p: groups(p, "\u00a0") + "\n",
+    "groups of four with two spaces": lambda p: groups(p, "  ") + "\n",
+    "a space after NL": lambda p: "NL " + p[2:] + "\n",
+}
+
+
+@pytest.mark.parametrize("form", list(WRITTEN))
+def test_a_written_iban_in_any_form_is_refused(run, form):
+    planted = iban()
+    text = WRITTEN[form](planted)
+    refused(run({"a.md": text}), "a.md:1: a valid IBAN, not on the list", never=(planted, text.strip()))
+
+
+def test_an_iban_with_one_digit_more_passes(run):
+    assert run({"a.md": f"{iban()}0\n"}).returncode == 0
+
+
 def test_a_valid_iban_after_an_escaped_line_break_is_refused(run):
     planted = iban()
     refused(run({"a.ts": f'x = "one\\n{planted}"\n'}), "a.ts:1: a valid IBAN, not on the list", never=(planted,))
@@ -124,16 +174,36 @@ def test_a_valid_iban_passes_when_the_file_is_on_the_list(run):
     assert run({"a.md": text}, EMPTY + approved("a.md", text)).returncode == 0
 
 
-def test_an_exception_passes_with_a_warning_that_names_its_issue(run):
-    result = run({"a.csv": "Planted BV\n"}, EMPTY + exception("a.csv", "Planted BV\n"))
+@pytest.mark.parametrize(
+    ("path", "content", "secret"),
+    [
+        ("a.csv", "Planted BV\n", "Planted"),
+        ("notes.txt", AUDIT, "Planted"),
+        ("a.md", f"{iban()}\n", iban()),
+    ],
+    ids=["data-file", "audit-file", "iban"],
+)
+def test_an_exception_passes_with_a_warning_that_names_its_issue(run, path, content, secret):
+    result = run({path: content}, EMPTY + exception(path, content))
     assert result.returncode == 0
-    assert "::warning file=a.csv::a.csv: a temporary exception, until jan-ru/example#1\n" in result.stdout
-    assert "Planted" not in result.stdout
+    assert f"::warning file={path}::{path}: a temporary exception, until jan-ru/example#1\n" in result.stdout
+    assert secret not in result.stdout
 
 
 def test_an_exception_does_not_hold_for_other_content(run):
     result = run({"a.csv": "Planted BV\n"}, EMPTY + exception("a.csv", "x\n"))
     refused(result, "a.csv: a data file, not the content that is on the list", never=("Planted",))
+
+
+def test_a_listed_audit_file_with_other_content_is_refused(run):
+    result = run({"notes.txt": AUDIT.replace("Planted", "Other")}, EMPTY + approved("notes.txt", AUDIT))
+    refused(result, "notes.txt: an audit file (XAF), not the content that is on the list", never=("Planted",))
+
+
+def test_a_listed_iban_file_with_other_content_is_refused(run):
+    planted = iban("1111111111")
+    result = run({"a.md": f"{planted}\n"}, EMPTY + approved("a.md", f"{iban()}\n"))
+    refused(result, "a.md:1: a valid IBAN, not the content that is on the list", never=(planted,))
 
 
 def test_a_missing_list_is_refused(run):
@@ -206,3 +276,42 @@ def test_a_path_cannot_write_a_workflow_command_of_its_own(run):
         "a%0A::warning::x,y:z%25.csv: a data file, not on the list"
     )
     assert not any(line.startswith("::warning") for line in result.stdout.splitlines())
+
+
+def test_a_backslash_run_does_not_make_the_check_quadratic(run):
+    files = {"a.txt": "\\" * 200_000 + "x\n", "b.txt": "\\" * 200_000 + '"\n'}
+    assert run(files, timeout=20).returncode == 0
+
+
+def test_a_subfolder_is_refused_as_the_root(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "sub").mkdir(parents=True)
+    git(repo, "init", "-q")
+    (repo / "a.csv").write_text("x\n")
+    (repo / "sub" / LIST).write_text(EMPTY)
+    (repo / "sub" / "b.md").write_text("x\n")
+    git(repo, "add", "-A")
+    result = subprocess.run(
+        [sys.executable, "-I", str(SCRIPT), str(repo / "sub")], capture_output=True, text=True
+    )
+    refused(result, "the folder to check is not the top of a git repository")
+
+
+def test_a_tracked_file_that_git_cannot_read_in_full_is_refused(tmp_path):
+    planted = iban()
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    (repo / LIST).write_text(EMPTY)
+    (repo / "a.md").write_text("one\n")
+    (repo / "zz.md").write_text(f"text\n{planted}\n")
+    git(repo, "add", "-A")
+    oid = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", ":zz.md"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    loose = repo / ".git" / "objects" / oid[:2] / oid[2:]
+    data = loose.read_bytes()
+    loose.chmod(0o644)
+    loose.write_bytes(data[: len(data) // 2])
+    result = subprocess.run([sys.executable, "-I", str(SCRIPT), str(repo)], capture_output=True, text=True)
+    refused(result, "git could not read a tracked file", never=(planted,))

@@ -41,17 +41,25 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
   `tests/test_company_data.py::test_a_data_file_that_is_not_on_the_list_is_refused`,
   `tests/test_company_data.py::test_a_data_file_passes_with_exactly_the_content_on_the_list`,
   `tests/test_company_data.py::test_a_listed_file_with_other_content_is_refused`
-- An audit file (XAF), told by its root element under any name, passes only when it is on the list. Source that mentions
-  the tag is not one.
+- An audit file (XAF), told by its root element under any name, behind any prolog (a DOCTYPE with an internal subset
+  included) or any prefix, passes only when it is on the list. Source that mentions the tag is not one.
   `tests/test_company_data.py::test_an_audit_file_is_refused_under_any_name`,
+  `tests/test_company_data.py::test_an_audit_file_behind_a_doctype_with_an_internal_subset_is_refused`,
+  `tests/test_company_data.py::test_an_audit_file_with_a_prefixed_root_is_refused`,
   `tests/test_company_data.py::test_an_audit_file_passes_when_it_is_on_the_list`,
+  `tests/test_company_data.py::test_a_listed_audit_file_with_other_content_is_refused`,
   `tests/test_company_data.py::test_source_that_mentions_the_audit_file_tag_passes`
-- A Dutch IBAN with a right check number passes only when its file is on the list, also after an escaped line break.
+- A valid Dutch IBAN in any written form (spaces, no-break spaces, after an escaped line break or tab, attached to
+  a word) passes only when its file is on the list. One digit more is not an IBAN.
+  `tests/test_company_data.py::test_a_written_iban_in_any_form_is_refused`,
+  `tests/test_company_data.py::test_an_iban_with_one_digit_more_passes`,
   `tests/test_company_data.py::test_a_valid_iban_is_refused_with_its_line`,
   `tests/test_company_data.py::test_a_valid_iban_after_an_escaped_line_break_is_refused`,
   `tests/test_company_data.py::test_an_iban_with_a_wrong_check_number_passes`,
-  `tests/test_company_data.py::test_a_valid_iban_passes_when_the_file_is_on_the_list`
-- A temporary exception covers every rule for exactly one content, and every run shows it as a warning with its issue.
+  `tests/test_company_data.py::test_a_valid_iban_passes_when_the_file_is_on_the_list`,
+  `tests/test_company_data.py::test_a_listed_iban_file_with_other_content_is_refused`
+- A temporary exception covers every rule for exactly one content (a data file, an audit file or an IBAN file), and
+  every run shows it as a warning with its issue.
   `tests/test_company_data.py::test_an_exception_passes_with_a_warning_that_names_its_issue`,
   `tests/test_company_data.py::test_an_exception_does_not_hold_for_other_content`
 - A missing or invalid list fails the check.
@@ -59,9 +67,17 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
   `tests/test_company_data.py::test_an_invalid_list_is_refused_without_repeating_it`
 - It reads what git's index holds, not the working tree.
   `tests/test_company_data.py::test_what_git_has_staged_is_read_and_not_the_working_tree`
+- A tracked file that git cannot read in full (a truncated object, or git that fails while it reads) fails the check,
+  and the check does not pass a part of a file.
+  `tests/test_company_data.py::test_a_tracked_file_that_git_cannot_read_in_full_is_refused`
+- The folder to check must be the top of a repository. A subfolder is refused, because the files above it
+  would go unchecked.
+  `tests/test_company_data.py::test_a_subfolder_is_refused_as_the_root`
 - It fails when git cannot list the files, or lists none.
   `tests/test_company_data.py::test_a_folder_that_is_not_a_repository_is_refused`,
   `tests/test_company_data.py::test_a_repository_with_nothing_tracked_is_refused`
+- A long run of backslashes in one line is checked in linear time, so a file cannot stall the check.
+  `tests/test_company_data.py::test_a_backslash_run_does_not_make_the_check_quadratic`
 - The output names the file, the line and the rule, never what was found: also not for an invalid list or an unexpected
   error, and a path cannot write a workflow command of its own.
   `tests/test_company_data.py::test_a_valid_iban_is_refused_with_its_line`,
@@ -74,4 +90,5 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
 - A company's name in ordinary text, in a comment of a register, or in code that is not a register.
 - Images, and what is inside an approved data file or an archive.
 - A Dutch IBAN in lower case, and IBANs of other countries.
+- Text in UTF-16 without a byte order mark, or in UTF-32. Such a file is read as UTF-8 with replacement characters.
 - Anything before the push: the check runs on the pull request.
