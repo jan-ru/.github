@@ -33,6 +33,15 @@ code = [
 ]
 
 [[feature]]
+id = "company-data"
+name = "The shared check that refuses company data (ADR-0003)"
+spec = "docs/specs/company-data.md"
+code = [
+  "actions/company-data/**",
+  "tests/test_company_data.py",
+]
+
+[[feature]]
 id = "community-health"
 name = "The account's profile and default community health files"
 spec = "docs/specs/community-health.md"

@@ -1,0 +1,208 @@
+"""actions/company-data: the script, run as a caller runs it, on small git repositories with made-up data.
+
+Every company, hash and IBAN here is invented. An IBAN is built at run time, from a bank code that does not exist, so
+that no valid one stands in this file. Each refusal is also checked for what it may not do: repeat what it found.
+"""
+
+import hashlib
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "actions" / "company-data" / "company_data.py"
+LIST = ".company-data.toml"
+EMPTY = "made_up_companies = []\n"
+AUDIT = '<?xml version="1.0"?>\n<!-- one -->\n<!-- two -->\n<auditfile xmlns="x"><name>Planted BV</name></auditfile>\n'
+
+
+def iban(account: str = "0123456789") -> str:
+    """A Dutch IBAN with a right check number, of the made-up bank TEST."""
+    digits = "".join(str(int(c, 36)) for c in f"TEST{account}NL00")
+    return f"NL{98 - int(digits) % 97:02d}TEST{account}"
+
+
+def git(cwd: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+
+def sha256(content: str | bytes) -> str:
+    return hashlib.sha256(content.encode() if isinstance(content, str) else content).hexdigest()
+
+
+def approved(path: str, content: str | bytes) -> str:
+    return f'[[approved]]\npath = "{path}"\nsha256 = "{sha256(content)}"\nreason = "invented"\n'
+
+
+def exception(path: str, content: str | bytes) -> str:
+    return f'[[exception]]\npath = "{path}"\nsha256 = "{sha256(content)}"\nissue = "jan-ru/example#1"\n'
+
+
+@pytest.fixture
+def run(tmp_path: Path):
+    """Put the files in a new repository's index and run the check on it."""
+
+    def _run(files: dict[str, str | bytes], listed: str | None = EMPTY) -> subprocess.CompletedProcess[str]:
+        repo = tmp_path / "repo"
+        repo.mkdir()
+        git(repo, "init", "-q")
+        if listed is not None:
+            files = {LIST: listed, **files}
+        for name, content in files.items():
+            (repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (repo / name).write_bytes(content.encode() if isinstance(content, str) else content)
+        git(repo, "add", "-A")
+        return subprocess.run([sys.executable, "-I", str(SCRIPT), str(repo)], capture_output=True, text=True)
+
+    return _run
+
+
+def refused(result: subprocess.CompletedProcess[str], *messages: str, never: tuple[str, ...] = ()) -> None:
+    """It failed with exactly these messages, and neither stream repeats what was planted."""
+    assert result.returncode == 1
+    errors = [line.split("::", 2)[2] for line in result.stdout.splitlines() if line.startswith("::error")]
+    assert errors == list(messages)
+    assert result.stderr == ""
+    for planted in never:
+        assert planted not in result.stdout
+
+
+def test_a_repository_without_company_data_passes(run):
+    result = run({"README.md": "hello\n", "src/a.py": "x = 1\n"})
+    assert (result.returncode, result.stdout, result.stderr) == (0, "No company data found in 3 tracked files\n", "")
+
+
+@pytest.mark.parametrize("name", ["a.csv", "b/Book.XLSX", "c.pdf", "d.duckdb", "e.tar.gz", "f.beancount", "g.docx"])
+def test_a_data_file_that_is_not_on_the_list_is_refused(run, name):
+    refused(run({name: "Planted BV\n"}), f"{name}: a data file, not on the list", never=("Planted",))
+
+
+def test_a_data_file_passes_with_exactly_the_content_on_the_list(run):
+    assert run({"a.csv": "x\n"}, EMPTY + approved("a.csv", "x\n")).returncode == 0
+
+
+def test_a_listed_file_with_other_content_is_refused(run):
+    result = run({"a.csv": "Planted BV\n"}, EMPTY + approved("a.csv", "x\n"))
+    refused(result, "a.csv: a data file, not the content that is on the list", never=("Planted",))
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig", "utf-16"])
+def test_an_audit_file_is_refused_under_any_name(run, encoding):
+    result = run({"notes.txt": AUDIT.encode(encoding)})
+    refused(result, "notes.txt: an audit file (XAF), not on the list", never=("Planted",))
+
+
+def test_an_audit_file_passes_when_it_is_on_the_list(run):
+    assert run({"notes.txt": AUDIT}, EMPTY + approved("notes.txt", AUDIT)).returncode == 0
+
+
+def test_source_that_mentions_the_audit_file_tag_passes(run):
+    assert run({"a.py": 'TAG = "<auditfile>"\n', "b.html": "<!-- <auditfile> --><p>x</p>\n"}).returncode == 0
+
+
+def test_a_valid_iban_is_refused_with_its_line(run):
+    planted = iban()
+    spaced = " ".join(planted[i : i + 4] for i in range(0, 18, 4))
+    result = run({"a.md": f"one\n{planted}\nthree\n{spaced}\n"})
+    rule = "a valid IBAN, not on the list"
+    refused(result, f"a.md:2: {rule}", f"a.md:4: {rule}", never=(planted, spaced))
+
+
+def test_a_valid_iban_after_an_escaped_line_break_is_refused(run):
+    planted = iban()
+    refused(run({"a.ts": f'x = "one\\n{planted}"\n'}), "a.ts:1: a valid IBAN, not on the list", never=(planted,))
+
+
+def test_an_iban_with_a_wrong_check_number_passes(run):
+    assert run({"a.md": "NL00TEST0123456789\n"}).returncode == 0
+
+
+def test_a_valid_iban_passes_when_the_file_is_on_the_list(run):
+    text = f"{iban()}\n"
+    assert run({"a.md": text}, EMPTY + approved("a.md", text)).returncode == 0
+
+
+def test_an_exception_passes_with_a_warning_that_names_its_issue(run):
+    result = run({"a.csv": "Planted BV\n"}, EMPTY + exception("a.csv", "Planted BV\n"))
+    assert result.returncode == 0
+    assert "::warning file=a.csv::a.csv: a temporary exception, until jan-ru/example#1\n" in result.stdout
+    assert "Planted" not in result.stdout
+
+
+def test_an_exception_does_not_hold_for_other_content(run):
+    result = run({"a.csv": "Planted BV\n"}, EMPTY + exception("a.csv", "x\n"))
+    refused(result, "a.csv: a data file, not the content that is on the list", never=("Planted",))
+
+
+def test_a_missing_list_is_refused(run):
+    refused(run({"a.md": "x\n"}, listed=None), f"{LIST} is missing: git does not track it")
+
+
+ENTRY = approved("a.csv", "x\n")
+
+
+@pytest.mark.parametrize(
+    ("listed", "message"),
+    [
+        ("Planted = [", " is not valid TOML"),
+        ("", " needs made_up_companies, a list of names (it may be empty)"),
+        ('made_up_companies = "Planted"', " needs made_up_companies, a list of names (it may be empty)"),
+        ('made_up_companies = ["Planted", " "]', " needs made_up_companies, a list of names (it may be empty)"),
+        (EMPTY + "Planted = 1", " has an unknown key"),
+        (EMPTY + "approved = 1", ": approved is not a list of [[approved]] tables"),
+        (EMPTY + ENTRY + 'Planted = "x"', ": [[approved]] number 1 needs exactly path, sha256 and reason"),
+        (EMPTY + '[[approved]]\npath = "Planted"', ": [[approved]] number 1 needs exactly path, sha256 and reason"),
+        (EMPTY + ENTRY.replace("invented", " "), ": [[approved]] number 1 has an empty path or reason"),
+        (
+            EMPTY + ENTRY.replace(sha256("x\n"), "Planted"),
+            ": [[approved]] number 1 has no valid sha256 (64 lowercase hex digits)",
+        ),
+        (EMPTY + ENTRY + ENTRY, ": [[approved]] number 2 names a path that is already listed"),
+        (
+            EMPTY + ENTRY + exception("a.csv", "x\n"),
+            ": [[exception]] number 1 names a path that is already listed",
+        ),
+        (
+            EMPTY + exception("a.csv", "x\n").replace("jan-ru/example#1", "Planted"),
+            ": [[exception]] number 1 has no valid issue (owner/repository#number)",
+        ),
+    ],
+)
+def test_an_invalid_list_is_refused_without_repeating_it(run, listed, message):
+    refused(run({}, listed), LIST + message, never=("Planted",))
+
+
+def test_what_git_has_staged_is_read_and_not_the_working_tree(tmp_path, run):
+    assert run({"a.md": "x\n"}).returncode == 0
+    (tmp_path / "repo" / "a.md").write_text(iban())
+    again = subprocess.run([sys.executable, "-I", str(SCRIPT), str(tmp_path / "repo")], capture_output=True, text=True)
+    assert again.returncode == 0
+
+
+def test_a_folder_that_is_not_a_repository_is_refused(tmp_path):
+    result = subprocess.run([sys.executable, "-I", str(SCRIPT), str(tmp_path)], capture_output=True, text=True)
+    refused(result, "git could not list the tracked files")
+
+
+def test_a_repository_with_nothing_tracked_is_refused(run):
+    refused(run({}, listed=None), "git lists no tracked files")
+
+
+def test_an_unexpected_error_is_refused_without_its_text(tmp_path):
+    """Without git on PATH the script stops on an error that it does not expect."""
+    result = subprocess.run(
+        [sys.executable, "-I", str(SCRIPT), str(tmp_path)], capture_output=True, text=True, env={"PATH": str(tmp_path)}
+    )
+    refused(result, "the check stopped on an unexpected FileNotFoundError")
+
+
+def test_a_path_cannot_write_a_workflow_command_of_its_own(run):
+    result = run({"a\n::warning::x,y:z%.csv": "x\n"})
+    assert result.returncode == 1
+    assert result.stdout.splitlines()[0] == (
+        "::error file=a%0A%3A%3Awarning%3A%3Ax%2Cy%3Az%25.csv::"
+        "a%0A::warning::x,y:z%25.csv: a data file, not on the list"
+    )
+    assert not any(line.startswith("::warning") for line in result.stdout.splitlines())
