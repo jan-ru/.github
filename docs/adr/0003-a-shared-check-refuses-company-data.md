@@ -1,11 +1,11 @@
 ---
-status: Proposed
+status: Accepted
 date: 2027-01-02
 decision-makers: Jan-Ru Muller (sole maintainer)
 ---
 # ADR-0003: One shared check refuses company data in a repository
 
-- **Proposed:** 2027-01-02.
+- **Accepted:** 2027-01-02.
 - **Applies to:** every repository of `jan-ru` that works with company data.
 - **Component:** `actions/company-data` in this repository, and each caller's `.company-data.toml`.
 

@@ -11,4 +11,4 @@ lists every ADR with the same status as its file.
 |---|---|---|---|
 | ADR-0001 | A release is a tag that one shared workflow turns into a full release, and production runs only releases | Accepted | [0001-releases-from-one-shared-workflow.md](0001-releases-from-one-shared-workflow.md) |
 | ADR-0002 | Scorecard and gitleaks run from shared actions in this repository | Accepted | [0002-shared-security-actions.md](0002-shared-security-actions.md) |
-| ADR-0003 | One shared check refuses company data in a repository | Proposed | [0003-a-shared-check-refuses-company-data.md](0003-a-shared-check-refuses-company-data.md) |
+| ADR-0003 | One shared check refuses company data in a repository | Accepted | [0003-a-shared-check-refuses-company-data.md](0003-a-shared-check-refuses-company-data.md) |
