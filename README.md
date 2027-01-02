@@ -2,9 +2,9 @@
 
 [![Tests](https://github.com/jan-ru/.github/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/jan-ru/.github/actions/workflows/tests.yml)
 
-What every repository of `jan-ru` shares: one release workflow, two security actions, and the default community
-health files. A decision that holds for every repository is recorded here ([docs/adr/](docs/adr/README.md)); one that
-concerns a single repository stays in that repository.
+What every repository of `jan-ru` shares: one release workflow, two security actions, a check that refuses company
+data, and the default community health files. A decision that holds for every repository is recorded here
+([docs/adr/](docs/adr/README.md)); one that concerns a single repository stays in that repository.
 
 ## Contents
 

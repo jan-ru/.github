@@ -18,8 +18,8 @@ from dataclasses import dataclass, field
 LIST = ".company-data.toml"
 
 DATA_FILE = re.compile(
-    r"\.(xaf|xlsx?|xltx|xltm|xlsm|xlsb|ods|csv|tsv|pdf|docx?|ppt|pptx|duckdb|sqlite3?|db|parquet|mdb|accdb|zip|gz"
-    r"|tgz|tar|7z|rar|bz2|xz|zst|mt940|sta|xbrl|beancount)$",
+    r"\.(xaf|xlsx?|xltx|xltm|xlsm|xlsb|ods|csv|tsv|pdf|docx?|ppt|pptx|odt|rtf|docm|pptm|numbers"
+    r"|duckdb|sqlite3?|db|parquet|mdb|accdb|zip|gz|tgz|tar|7z|rar|bz2|xz|zst|mt940|sta|xbrl|beancount)$",
     re.IGNORECASE,
 )
 PROLOG = re.compile(r"\s*(?:<\?.*?\?>|<!--.*?-->|<!(?!--)[^\[>]*(?:\[.*?\]\s*)?>)", re.DOTALL)
@@ -31,11 +31,13 @@ IBAN = re.compile(
 KINDS = ("policy", "objective", "risk", "appetite", "control", "assessment", "acceptance", "indicator", "procedure")
 TABLE = re.compile(rf"\[\[\s*({'|'.join(KINDS)})\s*\]\]")
 ENTITY = re.compile(r"""\bentity["']?\s*=\s*("{3}|'{3}|"|')(.*?)(\1|$)""")
-SCALE = re.compile(r"""(?:^|["'`])\s*\[\s*["']?scale["']?\s*\.\s*(?:(["'])(.*?)(\1|$)|([A-Za-z0-9_-]+))""")
+SCALE = re.compile(r"""(?:^|["'`])\s*\[\s*["']?scale["']?\s*\.\s*(?:(["'])(.*?)(\1|$)|([A-Za-z0-9_-]+)(?=\s*[.\]]))""")
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
 ISSUE = re.compile(r"[\w.-]+/[\w.-]+#[0-9]+")
 UNREADABLE = "git could not read a tracked file"
+UNLISTED = "a company register that names a company not in made_up_companies"
+UNENDED = "a company register with a company name that does not end on its line: write it on one line"
 
 
 class Refused(Exception):
@@ -47,6 +49,10 @@ class Allowed:
     companies: set[str] = field(default_factory=set)
     approved: dict[str, str] = field(default_factory=dict)  # path -> SHA-256
     exceptions: dict[str, tuple[str, str]] = field(default_factory=dict)  # path -> SHA-256, issue
+
+    def excepted(self, path: str, content: bytes) -> bool:
+        """Is an exception active for this file: is its content the content on the list?"""
+        return path in self.exceptions and self.exceptions[path][0] == hashlib.sha256(content).hexdigest()
 
 
 def filled(value: object) -> bool:
@@ -186,30 +192,32 @@ def named_in(line: str) -> tuple[list[str | None], list[str | None]]:
     return entities, scales
 
 
-def register_lines(text: str, numbered: list[tuple[int, str]], companies: set[str]) -> list[int | None]:
-    """The lines of a company register that name a company that is not on the list; none when it is not a register.
+def register_lines(text: str, numbered: list[tuple[int, str]], companies: set[str]) -> list[tuple[int | None, str]]:
+    """Where a company register is refused, with the rule; nothing when it is not a register or names only listed ones.
 
     A TOML document is judged by its parsed content. The patterns find a register inside code, and the line numbers.
+    A line with an unlisted name and one that does not end on it gives only the first rule.
     When only the parsed content shows an unlisted company, the one finding has no line.
     """
     kinds = {kind for _, line in numbered for kind in TABLE.findall(line)}
     named = [(n, *named_in(line)) for n, line in numbered]
-    found: list[int | None] = []
+    found: list[tuple[int | None, str]] = []
     if len(kinds) >= 2 and any(entities for _, entities, _ in named):
-        found += [n for n, entities, scales in named if not companies.issuperset(entities + scales)]
-        found = sorted(set(found))
+        unlisted = {n for n, e, s in named if any(x is not None and x not in companies for x in e + s)}
+        unended = {n for n, e, s in named if None in e + s} - unlisted
+        found = sorted([(n, UNLISTED) for n in unlisted] + [(n, UNENDED) for n in unended])
     kinds, entities, scales = toml_register(text)
-    unlisted = any(not isinstance(name, str) or name not in companies for name in entities + scales)
-    if not found and len(kinds) >= 2 and entities and unlisted:
-        found.append(None)
+    unlisted_parsed = any(not isinstance(name, str) or name not in companies for name in entities + scales)
+    if not found and len(kinds) >= 2 and entities and unlisted_parsed:
+        found.append((None, UNLISTED))
     return found
 
 
 def findings(path: str, content: bytes, allowed: Allowed) -> list[tuple[int | None, str]]:
     """What is refused in one file: the line, when there is one, and the rule."""
-    sha256 = hashlib.sha256(content).hexdigest()
-    if path in allowed.exceptions and allowed.exceptions[path][0] == sha256:
+    if allowed.excepted(path, content):
         return []
+    sha256 = hashlib.sha256(content).hexdigest()
     text = decode(content)
     numbered = list(lines(text))
     found: list[tuple[int | None, str]] = []
@@ -223,10 +231,7 @@ def findings(path: str, content: bytes, allowed: Allowed) -> list[tuple[int | No
         ibans = {n for n, line in numbered for i in IBAN.findall(line) if is_valid_iban(re.sub(r"\s", "", i))}
         found += [(n, f"a valid IBAN, {unless}") for n in sorted(ibans)]
     try:
-        found += [
-            (n, "a company register that names a company not in made_up_companies")
-            for n in register_lines(text, numbered, allowed.companies)
-        ]
+        found += register_lines(text, numbered, allowed.companies)
     except RecursionError:
         found.append((None, "nested too deeply to check"))
     return found
@@ -259,8 +264,13 @@ def check(root: str) -> int:
     if found:
         print("Company data does not belong in a repository: keep it in the data folder.")
         print("If it was already pushed, that is an incident: tell the owner, and do not repeat the content.")
+        print(
+            f"Made-up data can be listed in {LIST}, with a reason and the SHA-256 that "
+            "`git show :<path> | shasum -a 256` gives."
+        )
         return 1
-    print(f"No company data found in {len(files)} tracked files")
+    apart = ", apart from the exceptions above" if any(allowed.excepted(*file) for file in files) else ""
+    print(f"No company data found in {len(files)} tracked files{apart}")
     return 0
 
 

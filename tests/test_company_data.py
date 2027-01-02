@@ -86,6 +86,7 @@ def test_a_repository_without_company_data_passes(run):
     [
         "a.csv", "b/Book.XLSX", "c.pdf", "d.duckdb", "e.tar.gz", "f.beancount", "g.docx", "h.rar", "i.pptx",
         "j.bz2", "k.xz", "l.zst", "m.xltx", "n.xltm", "o.ppt",
+        "p.odt", "q.rtf", "r.docm", "s.pptm", "t.numbers",
     ],
 )
 def test_a_data_file_that_is_not_on_the_list_is_refused(run, name):
@@ -339,6 +340,7 @@ def test_a_git_that_fails_after_it_read_a_file_is_refused(tmp_path, run, monkeyp
 
 REGISTER = '[[policy]]\nid = "p"\nentity = "{0}"\n\n[[risk]]\nid = "r"\nentity = "{0}"\n'
 RULE = "a company register that names a company not in made_up_companies"
+UNENDED = "a company register with a company name that does not end on its line: write it on one line"
 MADE_UP = 'made_up_companies = ["EXAMPLE"]\n'
 
 
@@ -441,7 +443,7 @@ def test_a_register_in_code_whose_string_starts_with_a_scale_header_is_refused(r
 def test_a_register_in_code_with_an_escaped_tab_in_an_entity_is_refused(run):
     entity = '\\"PLANTED\\\\tBV\\"'
     text = f'// made by a script\nexport const R = "[[policy]]\\nentity = {entity}\\n[[risk]]\\nentity = {entity}\\n"\n'
-    refused(run({"a.ts": text}, MADE_UP), f"a.ts:2: {RULE}", never=("PLANTED",))
+    refused(run({"a.ts": text}, MADE_UP), f"a.ts:2: {UNENDED}", never=("PLANTED",))
 
 
 def test_a_scale_header_with_twenty_thousand_spaces_is_checked_in_linear_time(run):
@@ -477,12 +479,12 @@ def test_a_scale_header_with_twenty_thousand_spaces_is_checked_in_linear_time(ru
     ],
 )
 def test_a_name_in_code_that_does_not_end_on_its_line_is_refused_with_its_line(run, name, text):
-    refused(run({name: text}, MADE_UP), f"{name}:2: {RULE}", never=("PLANTED", "BV"))
+    refused(run({name: text}, MADE_UP), f"{name}:2: {UNENDED}", never=("PLANTED", "BV"))
 
 
 def test_a_toml_name_on_the_line_after_the_quotes_is_refused_with_its_line(run):
     text = '[[policy]]\nentity = """\nEXAMPLE"""\n[[risk]]\nentity = "EXAMPLE"\n'
-    refused(run({"r.toml": text}, MADE_UP), f"r.toml:2: {RULE}")
+    refused(run({"r.toml": text}, MADE_UP), f"r.toml:2: {UNENDED}")
 
 
 @pytest.mark.parametrize("escape", ["\\'", "\\u0027"], ids=["backslash-quote", "unicode-escape"])
@@ -508,6 +510,68 @@ def test_a_file_nested_too_deeply_is_refused_and_the_other_files_are_checked(run
     refused(result, "a.txt: nested too deeply to check", "b.csv: a data file, not on the list")
 
 
+def test_a_line_with_an_unlisted_name_and_an_unended_one_gives_only_the_first_rule(run):
+    text = 'x = "[[policy]]\\nentity = \\"PLANTED\\"\\n[[risk]]\\nentity = \\"EXAMPLE\\\\tBV\\"\\n"\n'
+    refused(run({"a.ts": text}, MADE_UP), f"a.ts:1: {RULE}", never=("PLANTED",))
+
+
+def test_a_scale_name_without_quotes_counts_only_before_a_dot_or_a_bracket(run):
+    text = 'R = """\n[[policy]]\nentity = "EXAMPLE"\n[[risk]]\n"""\nd = [\n    [scale.domain, 1],\n]\n'
+    assert run({"a.py": text}, MADE_UP).returncode == 0
+
+
+def test_code_that_writes_a_name_with_json_dumps_passes(run):
+    text = 'HEAD = """\n[[policy]]\n[[risk]]\nentity = "EXAMPLE"\n"""\nrow = f\'entity = {json.dumps(name)}\'\n'
+    assert run({"writer.py": text}, MADE_UP).returncode == 0
+
+
+def test_code_that_looks_for_an_opening_quote_is_refused_with_the_second_rule(run):
+    text = '# [[policy]] and [[risk]]\nif line.startswith(\'entity = "\'):\n    pass\n'
+    refused(run({"reader.py": text}, MADE_UP), f"reader.py:2: {UNENDED}")
+
+
+@pytest.mark.parametrize(
+    ("text", "line"),
+    [
+        (REGISTER.format("EXAMPLE") + '# entity = "PLANTED"\n', 8),
+        ('[[policy]]\nentity = "EXAMPLE"\n# [[risk]]\n# entity = "PLANTED"\n', 4),
+    ],
+    ids=["entity", "table-and-entity"],
+)
+def test_a_commented_out_entry_in_a_toml_register_is_refused_with_its_line(run, text, line):
+    refused(run({"r.toml": text}, MADE_UP), f"r.toml:{line}: {RULE}", never=("PLANTED",))
+
+
+def test_the_closing_text_says_where_the_data_goes_and_how_made_up_data_is_listed(run):
+    result = run({"a.csv": "x\n"})
+    assert result.stdout.splitlines()[-3:] == [
+        "Company data does not belong in a repository: keep it in the data folder.",
+        "If it was already pushed, that is an incident: tell the owner, and do not repeat the content.",
+        "Made-up data can be listed in .company-data.toml, with a reason and the SHA-256 that "
+        "`git show :<path> | shasum -a 256` gives.",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("listed", "warnings", "end"),
+    [
+        (EMPTY + exception("a.csv", "x\n"), 1, ", apart from the exceptions above"),
+        (EMPTY + exception("a.md", "old\n"), 1, ""),
+        (EMPTY + exception("gone.csv", "x\n"), 1, ""),
+        (EMPTY + approved("a.csv", "x\n"), 0, ""),
+    ],
+    ids=["active", "other-content", "file-gone", "none"],
+)
+def test_the_last_line_says_when_an_active_exception_was_left_out(run, listed, warnings, end):
+    files = {"a.md": "x\n"}
+    if '"a.csv"' in listed:
+        files["a.csv"] = "x\n"
+    result = run(files, listed)
+    assert result.returncode == 0
+    assert result.stdout.count("::warning") == warnings
+    assert result.stdout.splitlines()[-1] == f"No company data found in {len(files) + 1} tracked files{end}"
+
+
 ACTION = SCRIPT.parent / "action.yml"
 
 
@@ -526,5 +590,6 @@ def test_the_action_runs_the_script_on_the_path_input_with_its_own_python(tmp_pa
     assert step["env"] == {"PYTHON": "${{ steps.python.outputs.python-path }}", "ROOT": "${{ inputs.path }}"}
     assert action["inputs"]["path"]["default"] == "."
     env = {**os.environ, "PYTHON": sys.executable, "ROOT": "checked", "GITHUB_ACTION_PATH": str(ACTION.parent)}
+    env["PYTHONPATH"] = str(repo)  # without -I the repository's tomllib.py would be imported
     result = subprocess.run(["bash", "-c", step["run"]], cwd=tmp_path, env=env, capture_output=True, text=True)
     refused(result, "a.csv: a data file, not on the list")
