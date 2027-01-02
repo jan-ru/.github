@@ -58,6 +58,20 @@ The SHA-256 is that of the content git holds: `git show :<path> | shasum -a 256`
   `tests/test_company_data.py::test_an_iban_with_a_wrong_check_number_passes`,
   `tests/test_company_data.py::test_a_valid_iban_passes_when_the_file_is_on_the_list`,
   `tests/test_company_data.py::test_a_listed_iban_file_with_other_content_is_refused`
+- A company register passes only when every company in it is in `made_up_companies`, by exactly that name. It is told by
+  its structure, under any name: at least two kinds of its tables (policy, objective, risk, appetite, control,
+  assessment, acceptance, indicator, procedure) and an `entity` with a quoted value.
+  `tests/test_company_data.py::test_a_register_for_an_unlisted_company_is_refused_under_any_name`,
+  `tests/test_company_data.py::test_a_register_for_made_up_companies_passes`,
+  `tests/test_company_data.py::test_a_company_passes_only_under_exactly_its_listed_name`,
+  `tests/test_company_data.py::test_one_kind_of_table_or_no_entity_is_not_a_register`
+- A register held as an escaped string in code is one too. Its findings name the line of the string.
+  `tests/test_company_data.py::test_a_register_inside_a_string_in_code_is_refused`
+- The companies that name a register's `[scale.<company>]` tables count too.
+  `tests/test_company_data.py::test_the_companies_of_a_register_s_scales_count_too`
+- Approving a file does not approve a register in it; a temporary exception covers one.
+  `tests/test_company_data.py::test_an_approved_file_may_still_not_hold_a_register`,
+  `tests/test_company_data.py::test_an_exception_covers_a_register`
 - A temporary exception covers every rule for exactly one content (a data file, an audit file or an IBAN file), and
   every run shows it as a warning with its issue.
   `tests/test_company_data.py::test_an_exception_passes_with_a_warning_that_names_its_issue`,

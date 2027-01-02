@@ -28,6 +28,11 @@ SPACE = r"[^\S\r\n]{0,3}"  # up to three spaces or no-break spaces between the p
 IBAN = re.compile(
     rf"NL{SPACE}[0-9]{{2}}{SPACE}(?:[A-Z]{SPACE}){{4}}(?:[0-9]{SPACE}){{9}}[0-9](?![0-9])"
 )
+TABLE = re.compile(
+    r"\[\[\s*(policy|objective|risk|appetite|control|assessment|acceptance|indicator|procedure)\s*\]\]"
+)
+ENTITY = re.compile(r"""\bentity["']?\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+SCALE = re.compile(r"""^\s*\[\s*scale\s*\.\s*["']?([^"'\]]*?)["']?\s*\]""")
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
 ISSUE = re.compile(r"[\w.-]+/[\w.-]+#[0-9]+")
@@ -147,6 +152,16 @@ def is_valid_iban(iban: str) -> bool:
     return int("".join(str(int(c, 36)) for c in iban[4:] + iban[:4])) % 97 == 1
 
 
+def register_lines(numbered: list[tuple[int, str]], companies: set[str]) -> list[int]:
+    """The lines of a company register that name a company that is not on the list; none when it is not a register."""
+    kinds = {kind for _, line in numbered for kind in TABLE.findall(line)}
+    named = [(n, a or b) for n, line in numbered for a, b in ENTITY.findall(line)]
+    if len(kinds) < 2 or not named:
+        return []
+    named += [(n, m[1]) for n, line in numbered if (m := SCALE.match(line))]
+    return sorted({n for n, name in named if name not in companies})
+
+
 def findings(path: str, content: bytes, allowed: Allowed) -> list[tuple[int | None, str]]:
     """What is refused in one file: the line, when there is one, and the rule."""
     sha256 = hashlib.sha256(content).hexdigest()
@@ -164,6 +179,10 @@ def findings(path: str, content: bytes, allowed: Allowed) -> list[tuple[int | No
             found.append((None, f"an audit file (XAF), {unless}"))
         ibans = {n for n, line in numbered for i in IBAN.findall(line) if is_valid_iban(re.sub(r"\s", "", i))}
         found += [(n, f"a valid IBAN, {unless}") for n in sorted(ibans)]
+    found += [
+        (n, "a company register that names a company not in made_up_companies")
+        for n in register_lines(numbered, allowed.companies)
+    ]
     return found
 
 

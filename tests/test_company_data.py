@@ -334,3 +334,59 @@ def test_a_git_that_fails_after_it_read_a_file_is_refused(tmp_path, run, monkeyp
     script.chmod(0o755)
     monkeypatch.setenv("PATH", f"{stub}{os.pathsep}{os.environ['PATH']}")
     refused(run({"a.md": "x\n"}), "git could not read a tracked file")
+
+
+REGISTER = '[[policy]]\nid = "p"\nentity = "{0}"\n\n[[risk]]\nid = "r"\nentity = "{0}"\n'
+RULE = "a company register that names a company not in made_up_companies"
+MADE_UP = 'made_up_companies = ["EXAMPLE"]\n'
+
+
+@pytest.mark.parametrize("name", ["register.toml", "notes.txt"])
+def test_a_register_for_an_unlisted_company_is_refused_under_any_name(run, name):
+    result = run({name: REGISTER.format("PLANTED")}, MADE_UP)
+    refused(result, f"{name}:3: {RULE}", f"{name}:7: {RULE}", never=("PLANTED",))
+
+
+def test_a_register_for_made_up_companies_passes(run):
+    assert run({"register.toml": REGISTER.format("EXAMPLE")}, MADE_UP).returncode == 0
+
+
+@pytest.mark.parametrize("entity", ["EXAMPLE PLANTED", "example", ""])
+def test_a_company_passes_only_under_exactly_its_listed_name(run, entity):
+    refused(run({"r.toml": REGISTER.format(entity)}, MADE_UP), f"r.toml:3: {RULE}", f"r.toml:7: {RULE}")
+
+
+@pytest.mark.parametrize("escapes", [1, 3])
+def test_a_register_inside_a_string_in_code_is_refused(run, escapes):
+    escape = "\\" * escapes
+    escaped = REGISTER.format("PLANTED").replace('"', escape + '"').replace("\n", escape + "n")
+    result = run({"a.ts": f'// made by a script\nexport const R = "{escaped}"\n'}, MADE_UP)
+    refused(result, f"a.ts:2: {RULE}", never=("PLANTED",))
+
+
+def test_the_companies_of_a_register_s_scales_count_too(run):
+    text = REGISTER.format("EXAMPLE") + '\n[scale.PLANTED]\n1 = "low"\n\n[scale."EXAMPLE"]\n1 = "low"\n'
+    refused(run({"r.toml": text}, MADE_UP), f"r.toml:9: {RULE}", never=("PLANTED",))
+
+
+def test_one_kind_of_table_or_no_entity_is_not_a_register(run):
+    files = {
+        "one.toml": '[[risk]]\nentity = "ACME"\n\n[[risk]]\nentity = "ACME"\n',
+        "doc.md": "A register has `[[risk]]` and `[[control]]` tables, each with an `entity`.\n",
+        "code.py": "for r in doc['risk']:  # [[risk]], [[control]]\n    f(entity=r.entity)\n",
+    }
+    assert run(files, MADE_UP).returncode == 0
+
+
+def test_an_approved_file_may_still_not_hold_a_register(run):
+    text = REGISTER.format("PLANTED")
+    result = run({"r.csv": text}, MADE_UP + approved("r.csv", text))
+    refused(result, f"r.csv:3: {RULE}", f"r.csv:7: {RULE}", never=("PLANTED",))
+
+
+def test_an_exception_covers_a_register(run):
+    text = REGISTER.format("PLANTED")
+    result = run({"r.toml": text}, MADE_UP + exception("r.toml", text))
+    assert result.returncode == 0
+    assert "r.toml: a temporary exception, until jan-ru/example#1" in result.stdout
+    assert "PLANTED" not in result.stdout
